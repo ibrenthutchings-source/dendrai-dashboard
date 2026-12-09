@@ -39,6 +39,9 @@ async def get_evidence_pack(run_id: int, current_user: dict = Depends(require_sc
     ticker = run["ticker"]
 
     risk_scores = db.get_risk_scores_for_run(run_id)
+    # The two gauges the Risk Loop shows (Beneish M, Altman Z'') as stored for this run.
+    mscore = db.get_beneish_mscore(run_id)
+    zscore = db.get_altman_zscore(run_id)
     # Where each recent 8-K landed in the risk taxonomy (and which filings were
     # deliberately not scored) — same mapping the Gate 1 reviewer saw.
     event_routing = db.get_8k_event_routing(ticker)
@@ -123,6 +126,8 @@ async def get_evidence_pack(run_id: int, current_user: dict = Depends(require_sc
         "generated_by": current_user.get("username"),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "risk_scores": risk_scores,
+        "mscore": mscore,
+        "zscore": zscore,
         "event_routing": event_routing,
         "audit_objectives": objectives,
         "approval_tasks": approval_tasks,

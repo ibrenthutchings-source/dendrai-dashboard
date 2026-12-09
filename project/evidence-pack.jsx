@@ -170,6 +170,19 @@ function EvidencePackModal({ open, onClose, runId, ticker }) {
                 <Row k="Completed" v={d.run?.completed ? `Yes · ${d.run?.completed_at ? new Date(d.run.completed_at).toLocaleString() : ""}` : "No"}/>
               </div>
 
+              {/* ── Same gauges / heat map / register presentation as the Risk Loop ── */}
+              {(() => {
+                const packRisks = (d.risk_scores || []).map(window.riskFromEvidencePackRow);
+                return (
+                  <>
+                    <ReportRiskGauges mscore={d.mscore} zscore={d.zscore}/>
+                    <ReportHeatMaps risks={packRisks}
+                      note="Impact and likelihood are recovered from each stored risk's evidence trail (score = impact × likelihood; likelihood = 1 + Σ evidence points). The plane's dashed circles project Q4 from the stored velocity."/>
+                    <ReportRegisterTable risks={packRisks} title="Risk Register"/>
+                  </>
+                );
+              })()}
+
               {/* ── Risk Scores ──────────────────────────────────── */}
               <div className="rep-section">
                 <h3>Risk Scores <span className="mono" style={{ fontSize: 10, color: "var(--ink-3)", fontWeight: 400 }}>· {d.risk_scores?.length || 0}</span></h3>

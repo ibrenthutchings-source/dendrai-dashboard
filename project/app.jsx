@@ -2651,6 +2651,7 @@ function App() {
       maps: output.s4?.maps || [],
       closure: output.s5?.closure || {},
       loop: output.s6?.loop || {},
+      forecasts: profile.forecasts || null,
       scenarios: output.s7?.scenarios || profile.scenarios,
       greySwan: output.s7?.greySwan || profile.greySwan,
       personas: output.s7?.personas || profile.personas,

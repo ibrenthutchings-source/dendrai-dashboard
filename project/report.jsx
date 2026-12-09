@@ -11,7 +11,7 @@ function ReportModal({ open, onClose, payload }) {
   if (!open || !payload) return null;
   const {
     entity, ticker, runId, ts, cfg, signals, risks, baseRisks, top3, riskAppetite,
-    objectives, maps, closure, loop, scenarios, greySwan, personas,
+    objectives, maps, closure, loop, scenarios, greySwan, personas, forecasts,
     fredSeries, fredContrCount, rssHighVelCount, rssLinkedCount, liveMode, mcpMode,
     riskApprovals, scopeApprovals,
     assumptions, obstacles, log,
@@ -125,6 +125,12 @@ function ReportModal({ open, onClose, payload }) {
             <Row k="Audit Objectives" v={`${objectives.length} · ${objectives.filter(o=>o.priority==="P1").length} P1`}/>
             <Row k="MAPs"             v={`${maps.length} generated · ${loop.maps_open || 0} open`}/>
             <Row k="Projected Reduction" v={`${closure.projected_total_risk_reduction_pct || 0}%`}/>
+            {loop.calibration_basis && (
+              <Row k="Loop Calibration" v={<span>
+                {loop.risk_reduction_pct == null ? "No earlier run to compare" : `${loop.risk_reduction_pct > 0 ? "−" : loop.risk_reduction_pct < 0 ? "+" : ""}${Math.abs(loop.risk_reduction_pct)}% register score vs previous loop`}
+                <span className="muted mono" style={{marginLeft: 8, fontSize: 10}}>{loop.calibration_basis} · next cycle {loop.next_trigger_days}d ({loop.next_trigger_reason})</span>
+              </span>}/>
+            )}
             <Row k="Loop Health"      v={<><RAGChip rag={loop.loop_health || "A"}>{loop.loop_health}</RAGChip> <span className="muted mono" style={{marginLeft: 8}}>impact {loop.audit_impact_score}/25</span></>}/>
             <Row k="Data Mode"        v={mcpMode ? "Live (MCP · EDGAR + FRED)" : liveMode ? "Live (EDGAR + FRED)" : "Mock / Simulated"}/>
           </div>
@@ -301,31 +307,11 @@ function ReportModal({ open, onClose, payload }) {
             </div>
           )}
 
-          <div className="rep-section">
-            <h3>Risk Register · 4-Quarter Projections</h3>
-            <table className="rep-table">
-              <thead>
-                <tr><th>Risk</th><th>RAG</th><th>Now</th><th>Vel</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Control</th></tr>
-              </thead>
-              <tbody>
-                {risks.map(r => {
-                  const qs = projectQuarters(r);
-                  return (
-                    <tr key={r.id}>
-                      <td><b style={{fontWeight: 500}}>{r.name}</b><div className="muted" style={{fontSize: 10}}>{r.id} · {r.category}</div></td>
-                      <td><RAGChip rag={r.rag}>{r.rag}</RAGChip></td>
-                      <td className="mono" style={{color: scoreColorInk(r.score)}}>{fmt2(r.score)}</td>
-                      <td><VelocityPill v={r.velocity}/></td>
-                      {qs.map((q, i) => (
-                        <td key={i} className="mono" style={{color: scoreColorInk(q)}}>{fmt2(q)}</td>
-                      ))}
-                      <td className="mono muted" style={{fontSize: 10}}>{r.ce}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {/* Same gauges, heat map / risk plane, charts and register presentation as the Risk Loop */}
+          <ReportRiskGauges mscore={forecasts?.mscore} zscore={forecasts?.zscore}/>
+          <ReportHeatMaps risks={risks}/>
+          <ReportRegisterTable risks={risks}/>
+          <ReportForecastCharts forecasts={forecasts}/>
 
           <div className="rep-section">
             <h3>Audit Objectives</h3>
