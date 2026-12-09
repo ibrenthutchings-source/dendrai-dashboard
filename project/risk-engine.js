@@ -1664,14 +1664,71 @@ window.RISK_ENGINE = (function () {
              projected_total_risk_reduction_pct:Math.round(15+grn*3), evidence_artifacts:40+risks.length*2,
              rerun_recommended:risks.filter(r=>r.velocity>=3).map(r=>r.id) };
   }
-  function buildLoop(risks) {
-    const impact = +(12.5 + risks.filter(r=>r.rag==='R').length*1.0 + risks.filter(r=>r.velocity>=2).length*0.375).toFixed(1);
-    return { loop_health:impact>=17.5?'R':impact>=12.5?'A':'G', audit_impact_score:Math.min(25,impact),
-             risk_reduction_pct:Math.round(15+risks.filter(r=>r.velocity<0).length*3),
-             maps_open:risks.length, risks_closed:risks.filter(r=>r.rag==='G').length,
-             next_trigger_days:30, next_cycle_focus:`Re-test ${risks.filter(r=>r.velocity>=3).map(r=>r.name.split('—')[0].trim()).join('; ') || 'top velocity risks'}`,
-             lessons_learned:[`${risks[0]?.name.split('—')[0].trim()} — control environment requires GRC integration to surface velocity signals earlier.`,`Review frequency for velocity-3 risks should be monthly, not quarterly.`],
-             velocity_threshold_recommendation:2.5 };
+  // Stage 6. Everything here is derived from the register and, when there are prior completed runs,
+  // measured against them. `history` is the /history/runs/{ticker}/risk-trend payload:
+  // { risks: { [risk_id]: [{ score, run_at }, ...] } } (oldest first, current run NOT included).
+  // Nothing is assumed: with no prior run the comparison fields are null and the basis says so.
+  const _RAG_RANK = { G: 0, A: 1, R: 2 };
+  const _shortName = r => String(r.name || r.id || '').split('—')[0].trim();
+  function buildLoop(risks, history) {
+    risks = risks || [];
+    const reds = risks.filter(r => r.rag === 'R'), ambers = risks.filter(r => r.rag === 'A'), greens = risks.filter(r => r.rag === 'G');
+    const impact = +(12.5 + reds.length * 1.0 + risks.filter(r => r.velocity >= 2).length * 0.375).toFixed(1);
+    const series = (history && history.risks) || {};
+
+    let runs = 0, priorSum = 0, curSum = 0, matched = 0, improved = 0, worsened = 0, steady = 0, newRisks = 0;
+    const movers = [], priorScores = {};
+    for (const r of risks) {
+      const pts = (series[r.id] || []).map(p => p && p.score).filter(Number.isFinite);
+      if (!pts.length || !Number.isFinite(r.score)) { newRisks++; continue; }
+      runs = Math.max(runs, pts.length);
+      const prev = pts[pts.length - 1], delta = +(r.score - prev).toFixed(2);
+      const fromRag = ragOf(prev), toRag = r.rag || ragOf(r.score);
+      const crossed = fromRag !== toRag;
+      matched++; priorSum += prev; curSum += r.score; priorScores[r.id] = prev;
+      if (delta >= 0.5) worsened++; else if (delta <= -0.5) improved++; else steady++;
+      if (crossed || Math.abs(delta) >= 0.5) {
+        movers.push({ id: r.id, name: _shortName(r), from_score: prev, to_score: r.score, delta,
+                      from_rag: fromRag, to_rag: toRag, crossed, material: crossed || Math.abs(delta) >= 2.0 });
+      }
+    }
+    const currentIds = new Set(risks.map(r => r.id));
+    const noLonger = Object.keys(series).filter(id => !currentIds.has(id) && (series[id] || []).length).length;
+    movers.sort((x, y) => (y.crossed - x.crossed) || Math.abs(y.delta) - Math.abs(x.delta));
+    const hasPrior = matched > 0;
+    const reduction = hasPrior && priorSum > 0 ? Math.round((priorSum - curSum) / priorSum * 100) : null;
+    const worseningBand = movers.some(m => m.crossed && _RAG_RANK[m.to_rag] > _RAG_RANK[m.from_rag]);
+
+    // Cadence follows the state of the register, not a constant.
+    let days, why;
+    if (reds.some(r => r.velocity >= 3) || worseningBand) { days = 7;  why = worseningBand ? 'a risk moved into a worse band since the last loop' : 'a Red risk has velocity 3'; }
+    else if (reds.length)                                  { days = 14; why = `${reds.length} Red risk${reds.length > 1 ? 's' : ''} open`; }
+    else if (ambers.length)                                { days = 30; why = 'no Red risks; Amber risks remain'; }
+    else                                                   { days = 90; why = 'all risks Green'; }
+
+    const worseningNames = movers.filter(m => m.delta > 0).slice(0, 3).map(m => m.name);
+    const velocityNames = risks.filter(r => r.velocity >= 3).map(_shortName);
+    const focus = [...new Set([...worseningNames, ...velocityNames])].slice(0, 4);
+
+    const lessons = movers.slice(0, 3).map(m =>
+      `${m.name} ${m.delta > 0 ? 'rose' : 'fell'} ${m.from_score} → ${m.to_score}` +
+      (m.crossed ? ` (${m.from_rag} → ${m.to_rag})` : '') + ' since the previous loop.');
+    if (newRisks && hasPrior) lessons.push(`${newRisks} risk${newRisks > 1 ? 's' : ''} assessed for the first time this loop.`);
+    if (noLonger) lessons.push(`${noLonger} previously-scored risk${noLonger > 1 ? 's are' : ' is'} no longer assessed (evidence withdrawn or below threshold).`);
+    if (!hasPrior) lessons.push('First loop for this company — no earlier run to compare against; changes will be measured from the next loop.');
+    if (velocityNames.length) lessons.push(`${velocityNames.length} risk${velocityNames.length > 1 ? 's' : ''} carry velocity 3 (${velocityNames.slice(0, 3).join('; ')}) — review on the short cycle.`);
+
+    return { loop_health: impact >= 17.5 ? 'R' : impact >= 12.5 ? 'A' : 'G', audit_impact_score: Math.min(25, impact),
+             risk_reduction_pct: reduction,
+             maps_open: risks.length - greens.length, risks_closed: greens.length,
+             next_trigger_days: days, next_trigger_reason: why,
+             next_cycle_focus: `Re-test ${focus.join('; ') || 'top velocity risks'}`,
+             lessons_learned: lessons,
+             calibration_basis: hasPrior ? `measured against ${runs} prior run${runs > 1 ? 's' : ''}` : 'first run — nothing to compare against',
+             vs_prior: { has_prior: hasPrior, runs, matched, new_risks: newRisks, no_longer_assessed: noLonger, improved, worsened, steady,
+                         avg_score_delta: hasPrior ? +((curSum - priorSum) / matched).toFixed(2) : null,
+                         total_prior: hasPrior ? +priorSum.toFixed(1) : null, total_current: hasPrior ? +curSum.toFixed(1) : null,
+                         movers: movers.slice(0, 8), prior_scores: priorScores } };
   }
 
   // ── Risk Flow metadata ─────────────────────────────────────

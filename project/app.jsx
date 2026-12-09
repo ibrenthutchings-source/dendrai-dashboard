@@ -838,6 +838,11 @@ function App() {
   // ---- Per-risk approval state (Gate 1) ----
   // { [riskId]: { status: 'pending'|'approved'|'adjusted'|'signed', adjustments?, rationale?, signoffs? } }
   const [riskApprovals, setRiskApprovals] = useState({});
+  // Latest approvals for async code (the run closure captures stale state); Stage 6 reads this.
+  const riskApprovalsRef = useRef({});
+  riskApprovalsRef.current = riskApprovals;
+  // Prior-run score history for this ticker, kept so Stage 6 (and re-runs) calibrate against it.
+  const riskHistRef = useRef(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustingRiskId, setAdjustingRiskId] = useState(null);
 
@@ -2205,8 +2210,9 @@ function App() {
     // Trend lines: real per-run history when prior runs exist for this ticker.
     try {
       const _h = await Promise.race([MCP.fetchRiskHistory(cfg.ticker), new Promise(r => setTimeout(() => r(null), 8000))]);
+      riskHistRef.current = _h || null;
       adjustedRisks = adjustedRisks.map(r => MCP.withRunHistory(r, _h?.risks?.[r.id]));
-    } catch { adjustedRisks = adjustedRisks.map(r => MCP.withRunHistory(r, null)); }
+    } catch { riskHistRef.current = null; adjustedRisks = adjustedRisks.map(r => MCP.withRunHistory(r, null)); }
     const notAssessed = _sc.notAssessed;
     const threshold = APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5;
     const breachingIds = adjustedRisks.filter(r => r.score >= threshold).map(r => r.id);
@@ -2366,13 +2372,27 @@ function App() {
     await runStage("s5", { closure: stage5Closure, trace: stage5Trace }, 1200);
 
     // STAGE 6 — Loop calibration
-    const stage6Loop = RISK_ENGINE.buildLoop(adjustedRisks);
+    // Calibrate on the register the reviewer actually signed off (Gate 1 adjustments applied),
+    // measured against this ticker's prior completed runs.
+    const _isResolved = (a) => a?.status === "approved" || a?.status === "submitted" || a?.status === "manager_approved";
+    const _approvals = riskApprovalsRef.current || {};
+    const stage6Risks = adjustedRisks.map(r => {
+      const a = _approvals[r.id];
+      return a && _isResolved(a) && a.status !== "approved" && a.adjustments ? { ...r, ...a.adjustments } : r;
+    });
+    const _decided = Object.values(_approvals).filter(_isResolved);
+    const stage6Loop = {
+      ...RISK_ENGINE.buildLoop(stage6Risks, riskHistRef.current),
+      hitl_total_count: _decided.length,
+      hitl_override_count: _decided.filter(a => a.status !== "approved" && a.adjustments).length,
+    };
     const stage6Trace = buildTrace({
       assumptions: [
         "Loop health is calibrated from RAG counts, risk velocity, and control environment effectiveness.",
       ],
       decisions: [
-        `Set next trigger to ${stage6Loop.next_trigger_days || 0} days and captured ${stage6Loop.lessons_learned?.length || 0} lessons learned.`,
+        `Set next trigger to ${stage6Loop.next_trigger_days || 0} days (${stage6Loop.next_trigger_reason}) and captured ${stage6Loop.lessons_learned?.length || 0} lessons learned.`,
+        `Calibration basis: ${stage6Loop.calibration_basis}.`,
       ],
       conclusion: `Loop health ${stage6Loop.loop_health || "—"}; next focus: ${stage6Loop.next_cycle_focus || "re-run risk loop"}.`,
     });
@@ -2475,7 +2495,8 @@ function App() {
       await runStage("s4", { maps: profileRef.current.maps }, 1400);
       await runStage("s5", { closure: profileRef.current.closure }, 1200);
       const rerunRisks = output.s2?.risks || profileRef.current.risks || [];
-      await runStage("s6", { loop: RISK_ENGINE.buildLoop(rerunRisks) }, 1200);
+      await runStage("s6", { loop: { ...RISK_ENGINE.buildLoop(rerunRisks, riskHistRef.current),
+        hitl_total_count: output.s6?.loop?.hitl_total_count, hitl_override_count: output.s6?.loop?.hitl_override_count } }, 1200);
       setActiveRailTab("loop");
       log("Re-run from Stage 3 complete");
       setHasRun(true);

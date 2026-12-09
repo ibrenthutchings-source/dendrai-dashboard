@@ -512,7 +512,9 @@ function LoopTab({ loop, ticker = "", risks = [], loopStats = {}, runId = null }
       .catch(e => setStatusState({ loading: false, error: e.message || "Status check failed", result: null }));
   }, [schedOpen, ticker]);
 
-  if (!loop || !loop.risk_reduction_pct) return <Empty>Loop calibration populates after Stage 6.</Empty>;
+  if (!loop || !loop.calibration_basis) return <Empty>Loop calibration populates after Stage 6.</Empty>;
+  const vp = loop.vs_prior || {};
+  const redPct = loop.risk_reduction_pct;
 
   const sel = LOOP_CADENCES.find(c => c.id === cadence);
   const focusText = loop.next_cycle_focus || "Re-run Dendrai risk loop, re-score all risks, flag velocity-3 breaches and RAG changes, post summary.";
@@ -534,7 +536,8 @@ function LoopTab({ loop, ticker = "", risks = [], loopStats = {}, runId = null }
       const res = await window.MCP.aiLoopCalibrate(ticker, {
         loopStats: { ...loopStats, ...loop },
         risksFinal: risks,
-        risksInitial: [],
+        // Prior-run scores, so the model sees what actually moved (it was always sent empty before).
+        risksInitial: Object.entries(vp.prior_scores || {}).map(([id, score]) => ({ id, score })),
         hitlOverrideRate: overrideRate,
         lessonsLearned: loop.lessons_learned || [],
       }, runId);
@@ -571,8 +574,10 @@ function LoopTab({ loop, ticker = "", risks = [], loopStats = {}, runId = null }
       <SectionLabel>Loop Calibration</SectionLabel>
       <div className="loop-grid">
         <div className="loop-stat">
-          <div className="v" style={{color: "var(--green-ink)"}}>{loop.risk_reduction_pct}%</div>
-          <div className="l">Risk reduction</div>
+          <div className="v" style={{color: redPct == null ? "var(--ink-3)" : redPct >= 0 ? "var(--green-ink)" : "var(--red-ink)"}}>
+            {redPct == null ? "—" : `${redPct > 0 ? "−" : redPct < 0 ? "+" : ""}${Math.abs(redPct)}%`}
+          </div>
+          <div className="l">{redPct != null && redPct < 0 ? "Risk increase" : "Risk reduction"}</div>
         </div>
         <div className="loop-stat">
           <div className="v" style={{color: "var(--amber-ink)"}}>{loop.maps_open}</div>
@@ -584,9 +589,29 @@ function LoopTab({ loop, ticker = "", risks = [], loopStats = {}, runId = null }
         </div>
         <div className="loop-stat">
           <div className="v">{loop.next_trigger_days}d</div>
-          <div className="l">Next cycle</div>
+          <div className="l" title={loop.next_trigger_reason || ""}>Next cycle</div>
         </div>
       </div>
+      <div className="mono" style={{fontSize: 10, color: "var(--ink-4)", margin: "8px 0 10px"}}>
+        {loop.calibration_basis}{vp.has_prior ? ` · ${vp.improved} improved · ${vp.worsened} worsened · ${vp.steady} steady` : ""}
+        {vp.new_risks ? ` · ${vp.new_risks} new` : ""}{vp.no_longer_assessed ? ` · ${vp.no_longer_assessed} no longer assessed` : ""}
+      </div>
+      {(vp.movers || []).length > 0 && (
+        <>
+          <div className="sec-lbl">Moved since last loop</div>
+          <div className="mt-8" style={{marginBottom: 12}}>
+            {vp.movers.map(m => (
+              <div key={m.id} style={{display:"flex", gap: 8, alignItems:"baseline", padding:"4px 0", fontSize: 11.5, borderBottom:"1px dashed var(--line)"}}>
+                <span className="mono" style={{color:"var(--ink-3)", flexShrink:0}}>{m.id}</span>
+                <span style={{flex:1, color:"var(--ink-2)"}}>{m.name}</span>
+                <span className="mono" style={{color: m.delta > 0 ? "var(--red-ink)" : "var(--green-ink)"}}>
+                  {m.from_score} → {m.to_score}{m.crossed ? ` (${m.from_rag}→${m.to_rag})` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <div className="sec-lbl">Next-cycle focus</div>
       <div style={{fontSize: 12, color: "var(--ink-2)", lineHeight: 1.55, marginTop: 6, marginBottom: 14}}>{loop.next_cycle_focus}</div>
       <div className="sec-lbl">Lessons learned</div>
