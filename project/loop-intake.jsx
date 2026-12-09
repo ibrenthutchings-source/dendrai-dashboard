@@ -33,6 +33,7 @@ export const INTAKE_MILESTONES = [
   { id: "proxy", label: "DEF 14A governance" },
   { id: "comment", label: "SEC comment letters" },
   { id: "rfc",   label: "Item 1A / 9A changes" },
+  { id: "alleg", label: "Allegations & enforcement" },
   { id: "peers", label: "SIC peers" },
 ];
 

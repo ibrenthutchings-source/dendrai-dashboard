@@ -67,6 +67,99 @@ function detailLine(item, d) {
 }
 
 
+// ── Allegations, investigations & enforcement (allegation_intel.py) ───────
+// Why each allegation matters: which categories it bears on, whether the link is direct or
+// contingent, and how much of it is scored. Unconfirmed claims are listed for the reviewer.
+const TX_SHORT = { "TX-FRQ": "Financial Reporting", "TX-LIQ": "Liquidity", "TX-PRF": "Profitability", "TX-REV": "Revenue",
+  "TX-CAP": "Capital Structure", "TX-CYB": "Cybersecurity", "TX-GOV": "Governance", "TX-AUD": "Audit Oversight",
+  "TX-REG": "Regulatory & Legal", "TX-OPS": "Operations", "TX-STR": "Strategic", "TX-MAC": "Macro", "TX-ESG": "ESG", "TX-TRD": "Trade & Sanctions" };
+const ALLEG_STATUS = { alleged: ["Alleged", "amber"], under_investigation: ["Under investigation", "amber"],
+  disclosed: ["Disclosed by company", "red"], adjudicated: ["Adjudicated / resolved", "red"], closed: ["Closed / cleared", "grey"] };
+const ALLEG_REL = { primary: "primary source", press: "major press", low: "unverified source" };
+const safeHref = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
+
+function AllegationsPanel({ data }) {
+  if (!data) return null;
+  const impact = data.impact || [], review = data.review || [], patterns = data.patterns || [];
+  const byType = new Map();
+  for (const x of impact) {
+    if (!byType.has(x.type)) byType.set(x.type, { type: x.type, label: x.label, status: x.status, reliability: x.reliability, rows: [] });
+    byType.get(x.type).rows.push(x);
+  }
+  const groups = [...byType.values()].sort((a, b) =>
+    b.rows.reduce((s, r) => s + r.points, 0) - a.rows.reduce((s, r) => s + r.points, 0));
+  const typeInfo = new Map((data.types || []).map(t => [t.type, t]));
+  return (
+    <div data-screen-label="HITL · Allegations & enforcement">
+      <div className="kicker" style={{ marginBottom: 6 }}>Allegations, investigations &amp; enforcement — impact on risks</div>
+      <div style={{ fontSize: 11.5, color: "var(--ink-3)", marginBottom: 6 }}>
+        Read from NT 10-Q / NT 10-K, the latest 10-Q and 10-K notes, 8-K Items 8.01 / 7.01, company news and primary-source (DOJ, BIS, SEC, Treasury, Congress) items.
+        Company disclosures and adjudicated matters score in full; a press allegation scores at reduced weight (more when two outlets report it); an unverified source is recorded, not scored.
+      </div>
+      {(data.supersedes || []).map((s, i) => (
+        <div key={i} style={{ marginBottom: 6 }}><ERBanner tone="red">{s.reason}. The stale "{s.match}" evidence from {s.source} was removed from the register.</ERBanner></div>
+      ))}
+      {patterns.map((p, i) => (
+        <div key={i} style={{ marginBottom: 6 }}><ERBanner tone="amber"><b>{p.label}:</b> {p.detail}. {p.why}</ERBanner></div>
+      ))}
+      {(data.gaps || []).length > 0 && (
+        <div style={{ marginBottom: 6 }}><ERBanner tone="grey">Not fully checked — {(data.gaps || []).join("; ")}.</ERBanner></div>
+      )}
+      {groups.length === 0 ? (
+        <div style={{ fontSize: 12, color: "var(--ink-3)" }}>No allegations or enforcement matters were found in the sources checked (this is not proof there are none).</div>
+      ) : groups.map(g => {
+        const [stLabel, stTone] = ALLEG_STATUS[g.status] || [g.status, "grey"];
+        const info = typeInfo.get(g.type);
+        const top = info ? { ...info.lead, company_denies: info.company_denies } : null;
+        const href = safeHref(top?.url);
+        return (
+          <div key={g.type} style={{ border: "1px solid var(--line, #d4d4d8)", borderRadius: 6, padding: "6px 10px", marginBottom: 6 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+              <b style={{ fontSize: 12 }}>{g.label}</b>
+              <ERChip tone={stTone}>{stLabel}</ERChip>
+              <ERChip>{ALLEG_REL[g.reliability] || g.reliability}</ERChip>
+              {info?.corroboration > 0 && <ERChip>{info.corroboration} outlet{info.corroboration === 1 ? "" : "s"} report it</ERChip>}
+              {top?.company_denies && <ERChip tone="grey">company denies</ERChip>}
+            </div>
+            {top && <div style={{ fontSize: 11.5, color: "var(--ink-2)", margin: "4px 0" }}>“{top.snippet}” <span style={{ color: "var(--ink-3)" }}>— {top.source}{top.date ? `, ${top.date}` : ""}</span>{href && <> · <a href={href} target="_blank" rel="noopener noreferrer">source</a></>}</div>}
+            <table style={{ width: "100%", fontSize: 11.5, borderCollapse: "collapse" }}>
+              <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th style={{ padding: "2px 6px" }}>Risk category</th><th>Link</th><th>Scored</th><th>Why it bears on this risk</th></tr></thead>
+              <tbody>
+                {g.rows.slice().sort((a, b) => (a.kind === "direct" ? 0 : 1) - (b.kind === "direct" ? 0 : 1) || b.full_points - a.full_points).map((r, i) => (
+                  <tr key={i} style={{ borderTop: "1px solid var(--line, #e4e4e7)", verticalAlign: "top" }}>
+                    <td style={{ padding: "3px 6px" }}><b>{TX_SHORT[r.tx] || r.tx}</b></td>
+                    <td><ERChip tone={r.kind === "direct" ? "red" : "grey"}>{r.kind}</ERChip></td>
+                    <td title={r.capped ? "Trimmed by the per-category cap" : ""}>{r.points > 0 ? `+${r.points}` : "0"}<span style={{ color: "var(--ink-3)" }}> / {r.full_points}{r.capped ? " (capped)" : ""}</span></td>
+                    <td>{r.why}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+      {review.length > 0 && (
+        <div style={{ marginTop: 6 }}>
+          <div className="kicker" style={{ marginBottom: 4 }}>Awaiting corroboration ({review.length})</div>
+          <ul style={{ fontSize: 11.5, margin: "0 0 0 16px" }}>
+            {review.map((x, i) => {
+              const href = safeHref(x.url);
+              return (
+                <li key={i}><b>{x.label}</b> — “{x.snippet}” <ERChip tone="amber">{ALLEG_STATUS[x.status]?.[0] || x.status}</ERChip> <ERChip>{ALLEG_REL[x.reliability] || x.reliability}</ERChip>
+                  {x.company_denies && <> <ERChip>company denies</ERChip></>} <span style={{ color: "var(--ink-3)" }}>{x.why}</span>{href && <> · <a href={href} target="_blank" rel="noopener noreferrer">source</a></>}</li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <div style={{ fontSize: 10.5, color: "var(--ink-3)", marginTop: 6 }}>
+        Checked: {(data.filings_checked || []).map(f => `${f.form} ${f.date}`).join(", ") || "no filings"}; {data.news?.queries || 0} news / primary-source queries{data.news?.cached ? " (cached)" : ""}.
+      </div>
+    </div>
+  );
+}
+
+
 function RiskFactorChanges({ data }) {
   if (!data) return null;
   const changes = data.changes || [];
@@ -280,6 +373,8 @@ function EvidenceRoutingReview({ routing, notAssessed = [], risks = [], onAckGat
 
       <RiskFactorChanges data={r.governance?.riskFactors} />
 
+      <AllegationsPanel data={r.governance?.allegations} />
+
       {notAssessed.length > 0 && (
         <div>
           <div className="kicker" style={{ marginBottom: 6 }}>Not assessed — coverage gaps ({notAssessed.length})</div>
@@ -456,6 +551,12 @@ function DecisionBasis({ routing, notAssessed = [], risks = [], gateNum = 1, com
           <Stat label="Not assessed" value={notAssessed.length} tone={notAssessed.length ? "amber" : "grey"} sub="coverage gaps" />
           <Stat label="8-K routed" value={mapped} sub={`${review} review · ${(r.unrouted || []).length} not scored`} />
           <Stat label="10-K 1A" value={r.governance?.riskFactors?.status === "ok" ? (r.governance.riskFactors.changes || []).length : "—"} sub={r.governance?.riskFactors?.status === "ok" ? "changed factors" : "not compared"} />
+          {r.governance?.allegations && (() => {
+            const al = r.governance.allegations, types = new Set((al.impact || []).map(x => x.type));
+            const disclosed = (al.impact || []).some(x => x.points > 0 && (x.status === "disclosed" || x.status === "adjudicated"));
+            return <Stat label="Allegations" value={types.size} tone={disclosed ? "red" : ((al.review || []).length ? "amber" : "grey")}
+                         sub={`${(al.review || []).length} unconfirmed · ${(al.supersedes || []).length ? "controls withdrawn" : "see panel"}`} />;
+          })()}
           <Stat label="Flags" value={flags.length + forced.length} tone={unacked ? "red" : (flags.length ? "amber" : "grey")} sub={unacked ? `${unacked} need sign-off` : "none open"} />
         </div>
       </div>
@@ -502,5 +603,5 @@ function RiskWhy({ risk }) {
   );
 }
 
-Object.assign(window, { EvidenceRoutingReview, DecisionBasis, RiskDrivers, RiskWhy });
-export { EvidenceRoutingReview, DecisionBasis, RiskDrivers, RiskWhy };
+Object.assign(window, { EvidenceRoutingReview, DecisionBasis, RiskDrivers, RiskWhy, AllegationsPanel });
+export { EvidenceRoutingReview, DecisionBasis, RiskDrivers, RiskWhy, AllegationsPanel };

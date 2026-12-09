@@ -343,6 +343,11 @@ window.MCP = (function () {
     return _post('/edgar/comment-letters', { ticker });
   }
 
+  /** Allegations / investigations / enforcement with stated impact per risk (allegation_intel.py). */
+  async function fetchAllegations(ticker) {
+    return _post('/edgar/allegations', { ticker });
+  }
+
   /** Deterministic 10-K Item 1A year-over-year diff (risk_factor_intel.py). */
   async function fetchRiskFactorChanges(ticker) {
     return _post('/edgar/risk-factor-changes', { ticker });
@@ -392,6 +397,7 @@ window.MCP = (function () {
       fetchProxyData:           answer('proxy', 'DEF 14A'),
       fetchCommentLetters:      answer('comments', 'SEC comment letters'),
       fetchRiskFactorChanges:   answer('rf_changes', '10-K Item 1A changes'),
+      fetchAllegations:         answer('allegations', 'Allegations & enforcement'),
       fetchPeerBenchmarks:      answer('peers', 'SIC peers'),
       ingestRssFeeds:           answer('compliance_rss', 'Compliance RSS feeds'),
     });
@@ -1347,6 +1353,7 @@ window.MCP = (function () {
     fetchRiskHistory,
     withRunHistory,
     fetchRiskFactorChanges,
+    fetchAllegations,
     // AI-augmented (#1–#4b)
     aiEnabled,
     aiGate1Recommend,

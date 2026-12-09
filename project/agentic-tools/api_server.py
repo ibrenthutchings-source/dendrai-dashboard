@@ -122,6 +122,7 @@ import event_risk_map
 import governance_intel
 import risk_factor_intel
 import icfr_intel
+import allegation_intel
 import embedding_util
 import control_plane
 import manual_financials_tool
@@ -2947,6 +2948,24 @@ def edgar_risk_factor_changes(req: TickerRequest):
             while len(_RF_CACHE) > _RF_CACHE_MAX:
                 _RF_CACHE.popitem(last=False)
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/edgar/allegations")
+@_heavy_endpoint
+def edgar_allegations(req: TickerRequest):
+    """Allegations, investigations and enforcement matters with their stated impact on
+    each risk category (allegation_intel): NT 10-Q / NT 10-K, latest 10-Q and 10-K
+    notes, 8-K Items 8.01 / 7.01, plus company-specific news and primary-source
+    (DOJ / BIS / SEC / Treasury / Congress) items. Each evidence item carries status,
+    source reliability, corroboration and impact; uncorroborated allegations are
+    recorded but scored at reduced weight or not at all."""
+    try:
+        meta, sub = get_company_info(req.ticker)
+        return allegation_intel.analyze(req.ticker, meta.get("company_name") or req.ticker, meta["cik"], sub)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

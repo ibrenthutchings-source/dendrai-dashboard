@@ -68,7 +68,7 @@ def _collectors(fail=(), material=True, calls=None):
             return {"ok": name}
         return fn
     return {n: mk(n) for n in ["full_analysis", "material_accounts", "material_forecasts", "risk_factors", "eight_k",
-                               "proxy", "comments", "rf_changes", "peers", "compliance_rss"]}
+                               "proxy", "comments", "rf_changes", "allegations", "peers", "compliance_rss"]}
 
 
 # ── collection ──
@@ -76,7 +76,7 @@ def test_collect_runs_sources_in_order_one_at_a_time():
     calls = []
     payloads, errors = run.collect("NVDA", {"rssEnabledFeeds": ["f1"]}, _collectors(calls=calls), sleep=lambda s: None)
     assert calls == ["full_analysis", "material_accounts", "material_forecasts", "risk_factors", "eight_k",
-                     "proxy", "comments", "rf_changes", "peers", "compliance_rss"]
+                     "proxy", "comments", "rf_changes", "allegations", "peers", "compliance_rss"]
     assert errors == [] and payloads["full_analysis"]["_db_id"] == 99
 
 
@@ -93,7 +93,7 @@ def test_failed_financial_analysis_aborts_the_run():
 def test_private_company_skips_every_edgar_source():
     calls = []
     run.collect("PVT-ACME", {}, _collectors(calls=calls), sleep=lambda s: None)
-    assert not set(calls) & {"risk_factors", "eight_k", "proxy", "comments", "rf_changes", "peers"}
+    assert not set(calls) & {"risk_factors", "eight_k", "proxy", "comments", "rf_changes", "allegations", "peers"}
 
 
 def test_no_material_accounts_skips_their_forecast():

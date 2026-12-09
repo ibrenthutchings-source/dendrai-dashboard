@@ -130,7 +130,7 @@ function buildSignalEvidence(allSigs, rssSigs) {
 // Wait (bounded) for the DEF 14A and SEC comment-letter fetches and fold their
 // evidence in. A timeout or failure is recorded as an evidence gap — the
 // affected categories then stay "Not assessed" rather than getting a default.
-async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null) {
+async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null, allegP = null) {
   // Each source is folded in THE MOMENT it settles (onSource fires per source, so the
   // intake panel and progress bar update live) and evidence that arrived before the
   // deadline is kept — a slow source no longer discards the ones that finished.
@@ -170,6 +170,16 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
       if (r.value && r.value.status !== "ok") gaps.push(`10-K Item 1A: ${r.value.message || r.value.status}`);
       note("rf", !!r.value && r.value.status === "ok", r.value?.status === "ok" ? "year-over-year changes scored" : (r.value?.message || r.value?.status || "no result"), r.value?.evidence);
     }),
+    // Allegations / investigations / enforcement (allegation_intel.py): NT 10-Q, 10-Q / 10-K notes, 8-K 8.01,
+    // company news and primary-source items. Each item states its status, reliability and per-risk impact.
+    track("alleg", allegP, (r) => {
+      if (!r.ok) { gaps.push(`Allegations & enforcement unavailable: ${r.reason?.message || "error"}`); return note("alleg", false, r.reason?.message || "error"); }
+      const v = r.value || {};
+      sink.allegations = v;
+      (v.gaps || []).forEach(g => gaps.push(`Allegations & enforcement: ${g}`));
+      const n = (v.items || []).length;
+      note("alleg", true, n ? `${n} item(s); ${(v.review || []).length} awaiting corroboration` : "none found", v.evidence);
+    }),
     track("peers", peerP, (r) => {
       if (!r.ok) { gaps.push(`SIC peer comparison unavailable: ${r.reason?.message || "error"}`); return note("peers", false, r.reason?.message || "error"); }
       const pc = RISK_ENGINE.peerEvidence(subject, r.value?.peers, `SIC ${r.value?.sic || ""} peers`.replace("  ", " "));
@@ -182,10 +192,18 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
   const outcome = await Promise.race([Promise.all(jobs).then(() => "done"), timeout]);
   if (outcome === "timeout") {
     closed = true;
-    const late = ["proxy", "comment", "rf", "peers"].filter(k => !finished.has(k));
+    const late = ["proxy", "comment", "rf", "peers", "alleg"].filter(k => !finished.has(k));
     if (late.length) {
       gaps.push(`${late.join(" / ")} did not finish within ${timeoutMs / 1000}s — the register rests on the sources that did; late results are not scored`);
       late.forEach(k => { try { onSource && onSource(k, { ok: false, detail: "timed out", map: null }); } catch { /* ignore */ } });
+    }
+  }
+  // A company that has withdrawn its own ICFR conclusion must not also carry the stale
+  // benign "ICFR concluded effective" evidence from the 10-K it withdrew.
+  const sup = (sink.allegations?.supersedes || []).map(s => String(s.match || "").toLowerCase()).filter(Boolean);
+  if (sup.length) {
+    for (const m of maps) for (const tx of Object.keys(m)) {
+      m[tx] = (m[tx] || []).filter(e => !(e && sup.some(s => String(e.label || "").toLowerCase().includes(s))));
     }
   }
   return maps;
@@ -1467,7 +1485,7 @@ function App() {
         const off = (m.id === "rss" && !signalSet.has("industry"))
           || (m.id === "comp" && (!signalSet.has("industry") || rssEnabledFeeds.length === 0))
           || (m.id === "fred" && !signalSet.has("fred"))
-          || (["rf", "k8", "proxy", "comment", "rfc", "peers"].includes(m.id) && (cfg.isPrivate || /^PVT-/i.test(cfg.ticker || "")))
+          || (["rf", "k8", "proxy", "comment", "rfc", "peers", "alleg"].includes(m.id) && (cfg.isPrivate || /^PVT-/i.test(cfg.ticker || "")))
           || (m.id === "rf" && !signalSet.has("edgar"));
         return { ...m, status: off ? "skipped" : "pending", note: off ? "not applicable / switched off" : undefined };
       }),
@@ -1517,7 +1535,7 @@ function App() {
     // RISK_ENGINE.scoreTaxonomy, so no source can double-count another.
     let _eventRouting = { gateFlags: [], unrouted: [] };
     let _factorsResult = null;
-    let _proxyPromise = null, _commentPromise = null, _rfPromise = null, _peerP = null;
+    let _proxyPromise = null, _commentPromise = null, _rfPromise = null, _peerP = null, _allegPromise = null;
     const _evidenceGaps = [];
 
     // Private companies (synthetic PVT-<SLUG> ticker, see PrivateCompanyForm /
@@ -1890,6 +1908,8 @@ function App() {
         // Sequenced after the proxy fetch: both parse multi-MB filings server-side, and
         // running them concurrently is what the heavy-endpoint limiter exists to prevent.
         _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker));
+        // Also multi-MB filing reads server-side (NT 10-Q, 10-Q, 10-K, 8-Ks): sequenced after the 10-K diff.
+        _allegPromise = Promise.allSettled([_rfPromise]).then(() => API.fetchAllegations(cfg.ticker));
         Promise.allSettled([_proxyPromise, _peerPromise]).then(([proxyRes, peerRes]) => {
           if (proxyRes.status === "fulfilled") { setGovData(proxyRes.value); setGovFetchError(null); }
           if (peerRes.status  === "fulfilled") { setGovPeerData(peerRes.value); setGovPeerError(null); }
@@ -1920,14 +1940,14 @@ function App() {
         if (!isPrivateTicker) {
           setLiveStatus("Waiting for DEF 14A / SEC comment letters…");
           // Each source is folded into the register (and checked off) the moment it lands.
-          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers" };
+          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers", alleg: "alleg" };
           await awaitGovernanceEvidence(_proxyPromise, _commentPromise, _rfPromise, _peerP,
             { grossMargin: mcpResult.financial_ratios?.gross_margin, revGrowth: mcpResult.financial_ratios?.revenue_growth,
               mscore: mcpResult.beneish_mscore?.m_score, zscore: mcpResult.altman_zscore?.z_score },
             _evidenceGaps, _eventRouting, 90000, (key, r) => {
               if (r.map) { evidenceMaps.push(r.map); publishIntake(evidenceMaps, currentRssSignals); }
               mile(_govMile[key], r.ok ? "done" : "failed", r.detail);
-            });
+            }, _allegPromise);
         } else {
           _evidenceGaps.push("Private company: no SEC filings, proxy or comment letters — filing-based categories are Not assessed");
         }
@@ -2075,6 +2095,7 @@ function App() {
         const _liveProxyP = MCP.fetchProxyData(cfg.ticker);
         const _liveCommentP = MCP.fetchCommentLetters(cfg.ticker);
         const _liveRfP = Promise.allSettled([_liveProxyP]).then(() => MCP.fetchRiskFactorChanges(cfg.ticker));
+        const _liveAllegP = Promise.allSettled([_liveRfP]).then(() => MCP.fetchAllegations(cfg.ticker));
         _liveProxyP.catch(() => {}); _liveCommentP.catch(() => {});
         const _liveMaps = [...(profileRef.current.evidenceMaps || [])];
         try {
@@ -2104,7 +2125,7 @@ function App() {
           }
         } catch(e) { /* 8-K fetch optional in Live mode — requires MCP bridge */ }
 
-        _liveMaps.push(...await awaitGovernanceEvidence(_liveProxyP, _liveCommentP, _liveRfP, null, null, _evidenceGaps, _eventRouting));
+        _liveMaps.push(...await awaitGovernanceEvidence(_liveProxyP, _liveCommentP, _liveRfP, null, null, _evidenceGaps, _eventRouting, 90000, null, _liveAllegP));
         {
           const sc = RISK_ENGINE.scoreTaxonomy(_liveMaps);
           const segKeep = (profileRef.current.risks || []).filter(r => r.segment_name);
@@ -2212,7 +2233,7 @@ function App() {
       blockMsg: null,
       dataQuality: _dq,
       // Board rotation / say-on-pay context for the Gate 1 governance card.
-      governance: { kris: _routing.governanceKris || null, boardRotation: _routing.boardRotation || null, sayOnPay: _routing.sayOnPay || null, riskFactors: _routing.riskFactorChanges || null, peers: _routing.peerComparison || null },
+      governance: { kris: _routing.governanceKris || null, boardRotation: _routing.boardRotation || null, sayOnPay: _routing.sayOnPay || null, riskFactors: _routing.riskFactorChanges || null, allegations: _routing.allegations || null, peers: _routing.peerComparison || null },
     };
     const forcedFlags = routingPayload.gateFlags.filter(f => f.flag === "forces_gate_signoff");
     const stage2Trace = buildTrace({

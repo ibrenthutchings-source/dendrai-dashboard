@@ -70,6 +70,7 @@ def default_collectors() -> Dict[str, Callable[..., Any]]:
         "proxy": lambda t, o: a.edgar_proxy(a.RiskFactorsRequest(ticker=t, max_filings=2)),
         "comments": lambda t, o: a.edgar_comment_letters(a.TickerRequest(ticker=t)),
         "rf_changes": lambda t, o: a.edgar_risk_factor_changes(a.TickerRequest(ticker=t)),
+        "allegations": lambda t, o: a.edgar_allegations(a.TickerRequest(ticker=t)),
         "peers": lambda t, o: a.edgar_peers(a.TickerRequest(ticker=t)),
         "compliance_rss": lambda t, o: a.rss_ingest(a.RssIngestRequest(
             feed_ids=list(o.get("rssEnabledFeeds") or []), ticker=t)),
@@ -81,9 +82,9 @@ def default_collectors() -> Dict[str, Callable[..., Any]]:
 # gaps the same way the live loop reports them. The 10-K diff runs after the proxy for
 # the same memory reason the browser sequences them.
 _ORDER = ["full_analysis", "material_accounts", "material_forecasts", "risk_factors", "eight_k",
-          "proxy", "comments", "rf_changes", "peers", "compliance_rss"]
+          "proxy", "comments", "rf_changes", "allegations", "peers", "compliance_rss"]
 # Sources the options can switch off.
-_NEEDS_EDGAR = {"risk_factors", "eight_k", "proxy", "comments", "rf_changes", "peers"}
+_NEEDS_EDGAR = {"risk_factors", "eight_k", "proxy", "comments", "rf_changes", "allegations", "peers"}
 
 
 def _is_busy(exc: Exception) -> bool:
