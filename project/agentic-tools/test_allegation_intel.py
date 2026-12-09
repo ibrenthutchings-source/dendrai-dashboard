@@ -190,3 +190,84 @@ def test_types_summary_leads_with_the_item_the_status_came_from():
     t = {x["type"]: x for x in a.build_evidence(filing + news, TODAY)["types"]}
     assert t["export_violation"]["status"] == "disclosed" and t["export_violation"]["lead"]["source"] == "NT 10-Q"
     assert t["export_violation"]["corroboration"] == 1                      # the Reuters item corroborates, it does not lead
+
+
+# ── the framework is issuer-agnostic: nothing below involves NVIDIA, chips or China ─────────────────
+def _art(title, domain="reuters.com", terms=("acme",), when="2026-12-05"):
+    return a.classify_article(title, "", url=f"https://www.{domain}/x", source_domain=domain, published=when,
+                              company_terms=list(terms))
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Acme pays $120 million to settle FCPA bribery charges over Brazilian contracts", "corruption"),
+    ("EU competition authority opens antitrust investigation into Acme's bundling practices", "antitrust"),
+    ("Shareholders file securities class action against Acme after short-seller report", "securities_litigation"),
+    ("Former Acme auditor turned whistleblower alleges accounting fraud in revenue recognition", "whistleblower_fraud"),
+    ("Acme accused of secret deal with Russian state-owned bank to evade sanctions", "undisclosed_arrangement"),
+    ("Acme discloses material weakness in internal controls, delays annual report", "control_weakness"),
+    ("Acme faces DOJ probe over sanctions violations in Iran shipments", "export_violation"),
+])
+def test_allegation_types_apply_to_any_issuer(title, expected):
+    assert expected in {i["type"] for i in _art(title)}
+
+
+def test_compliance_programme_boilerplate_is_not_a_corruption_or_antitrust_matter():
+    assert types("We maintain policies and training designed to prevent violations of the FCPA and the UK Bribery Act. "
+                 "We are subject to antitrust and competition laws in the jurisdictions where we operate.") == set()
+
+
+def test_realised_corruption_in_a_filing_is_caught():
+    assert "corruption" in types("In March 2026 we received a subpoena from the SEC regarding alleged improper payments "
+                                 "by a foreign subsidiary under the FCPA.")
+
+
+def test_multiword_names_must_match_in_full_and_ambiguous_names_need_a_qualifier():
+    ua = a.company_terms("UAL", "United Airlines Holdings, Inc.")
+    assert "united airlines" in ua and "united" not in ua
+    assert not a._mentions("United Nations warns of famine", ua) and a._mentions("United Airlines grounds fleet", ua)
+    tg = a.company_terms("TGT", "TARGET CORP")
+    assert not a._mentions("Prosecutors name a target of the probe", tg)
+    assert a._mentions("Target Corporation shares fall after earnings", tg) and a._mentions("TGT slides", tg)
+    assert a._mentions("Meta faces EU fine", a.company_terms("META", "Meta Platforms, Inc."))
+    assert a.is_ambiguous("Target Corp") and not a.is_ambiguous("NVIDIA CORP")
+
+
+def test_news_query_subject_is_qualified_for_ambiguous_names():
+    q = dict(a.news_queries("Target", "TGT"))["investigation"]
+    assert '"Target Corporation"' in q and '"TGT stock"' in q
+    assert '"NVDA"' in dict(a.news_queries("Nvidia", "NVDA"))["trade"]
+    assert {"trade", "corruption", "litigation", "resolution", "primary"} <= {t for t, _ in a.news_queries("Acme", "ACME")}
+
+
+def test_a_closed_matter_carries_less_weight_than_an_open_one():
+    open_ = _news("reuters.com", "SEC opens investigation into Acme accounting", when="2026-10-01", atype="whistleblower_fraud")
+    closed = _news("reuters.com", "SEC closes investigation into Acme with no action", when="2026-12-01", atype="whistleblower_fraud")
+    assert closed["status"] == "closed" and a._multiplier("closed", "press", 1) == 0.3
+    only_open = a.build_evidence([open_], TODAY)
+    both = a.build_evidence([open_, closed], TODAY)
+    p = lambda o: sum(e["points"] for lst in o["evidence"].values() for e in lst)
+    assert p(both) < p(only_open)                                   # later closure lowers the risk
+    assert both["types"][0]["status"] == "closed"
+
+
+def test_an_open_item_reported_after_a_closure_wins():
+    closed = _news("reuters.com", "SEC closes investigation into Acme with no action", when="2026-09-01", atype="whistleblower_fraud")
+    reopened = _news("reuters.com", "SEC reopens probe into Acme accounting, issues subpoena", when="2026-12-01", atype="whistleblower_fraud")
+    assert a.build_evidence([closed, reopened], TODAY)["types"][0]["status"] in ("under_investigation", "alleged")
+
+
+def test_foreign_private_issuer_filings_are_read(monkeypatch):
+    sixk = {"form": "6-K", "date": "2026-11-20", "accession_number": "0002-26-1", "primary_document": "a.htm", "items": ""}
+    twentyf = {"form": "20-F", "date": "2026-04-01", "accession_number": "0002-26-0", "primary_document": "b.htm", "items": ""}
+    nt = {"form": "NT 20-F", "date": "2026-12-01", "accession_number": "0002-26-2", "primary_document": "c.htm", "items": ""}
+    by = {"6-K": [sixk], "20-F": [twentyf], "NT 20-F": [nt]}
+    monkeypatch.setattr("edgar_tool.parse_filings", lambda sub, forms: {f: by.get(f, []) for f in forms})
+    texts = {"0002-26-1": "The Company received a subpoena from the Department of Justice regarding alleged bribery of officials.",
+             "0002-26-0": "Nothing adverse is reported in this annual report.",
+             "0002-26-2": "The Company identified material weaknesses in its internal control over financial reporting."}
+    monkeypatch.setattr("edgar_tool.fetch_filing_text", lambda cik, f: texts[f["accession_number"]])
+    a._FILING_CACHE.clear()
+    r = a.collect_filing_items("0000000002", {}, today=TODAY)
+    forms = {c["form"] for c in r["checked"]}
+    assert {"6-K", "20-F", "NT 20-F"} <= forms
+    assert {"corruption", "control_weakness", "late_filing"} <= {i["type"] for i in r["items"]}

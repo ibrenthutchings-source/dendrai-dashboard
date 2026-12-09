@@ -732,6 +732,20 @@ CREATE TABLE IF NOT EXISTS user_notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_user_notifications_user ON user_notifications (user_id, read_at, created_at DESC);
 
+-- Event-driven re-assessment (risk_watch.py). One row per watched ticker: the digest of what the
+-- last check saw, so the next check can tell whether anything material changed. A material change
+-- starts a Gate 1 review exactly like a scheduled run; nothing is rescored or approved here.
+CREATE TABLE IF NOT EXISTS risk_watch_state (
+    ticker           VARCHAR(32)  PRIMARY KEY,
+    summary          JSONB,
+    last_checked_at  TIMESTAMPTZ,
+    last_changed_at  TIMESTAMPTZ,
+    last_trigger_at  TIMESTAMPTZ,
+    last_trigger     JSONB,              -- {reasons, direction, review_id, at}
+    last_error       TEXT,
+    updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS audit_objectives (
     id                      SERIAL PRIMARY KEY,
     run_id                  INT         NOT NULL REFERENCES risk_loop_runs(id),
@@ -16940,6 +16954,67 @@ def finish_loop_schedule(schedule_id: int, *, status: str, error: Optional[str],
                     (status, (error or None) and error[:1000], review_id, next_run_at, schedule_id),
                 )
     _run(_do)
+
+
+_RW_COLS = "ticker, summary, last_checked_at, last_changed_at, last_trigger_at, last_trigger, last_error, updated_at"
+
+
+def get_risk_watch_state(ticker: str) -> Optional[dict]:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(f"SELECT {_RW_COLS} FROM risk_watch_state WHERE ticker = %s", (ticker.upper(),))
+                rows = _rows(cur)
+                return rows[0] if rows else None
+    return _run(_do)
+
+
+def put_risk_watch_state(ticker: str, *, summary: Optional[dict] = None, changed: bool = False,
+                         trigger: Optional[dict] = None, error: Optional[str] = None) -> None:
+    """Record one check. `summary` is stored only when given (a suppressed or failed check leaves the
+    previous baseline in place so the change is detected again); `changed` / `trigger` stamp the times."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO risk_watch_state (ticker, summary, last_checked_at, last_changed_at, last_trigger_at,
+                                                  last_trigger, last_error)
+                    VALUES (%s, %s, NOW(), CASE WHEN %s THEN NOW() END, CASE WHEN %s THEN NOW() END, %s, %s)
+                    ON CONFLICT (ticker) DO UPDATE SET
+                        summary = COALESCE(EXCLUDED.summary, risk_watch_state.summary),
+                        last_checked_at = NOW(),
+                        last_changed_at = CASE WHEN %s THEN NOW() ELSE risk_watch_state.last_changed_at END,
+                        last_trigger_at = CASE WHEN %s THEN NOW() ELSE risk_watch_state.last_trigger_at END,
+                        last_trigger = COALESCE(EXCLUDED.last_trigger, risk_watch_state.last_trigger),
+                        last_error = EXCLUDED.last_error, updated_at = NOW()
+                    """,
+                    (ticker.upper(), Json(summary) if summary is not None else None, changed, trigger is not None,
+                     Json(trigger) if trigger is not None else None, (error or None) and error[:1000],
+                     changed, trigger is not None),
+                )
+    _run(_do)
+
+
+def list_watch_candidates(min_age_minutes: int, limit: int) -> list:
+    """Enabled schedules (the watchlist) not checked within `min_age_minutes`, least recently checked
+    first, skipping any whose collection is mid-run."""
+    cols = ", ".join("s." + c.strip() for c in _SCHEDULE_COLS.split(","))
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT {cols} FROM loop_schedules s LEFT JOIN risk_watch_state w ON w.ticker = s.ticker
+                    WHERE s.enabled
+                      AND (w.last_checked_at IS NULL OR w.last_checked_at < NOW() - make_interval(mins => %s))
+                      AND (s.running_since IS NULL OR s.running_since < NOW() - make_interval(mins => %s))
+                    ORDER BY w.last_checked_at NULLS FIRST, s.id LIMIT %s
+                    """,
+                    (min_age_minutes, SCHEDULE_STALE_CLAIM_MINUTES, limit),
+                )
+                return _rows(cur)
+    return _run(_do, default=[]) or []
 
 
 def create_scheduled_review(*, schedule_id: Optional[int], ticker: str, run_id: Optional[int], snapshot: dict,

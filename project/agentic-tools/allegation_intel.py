@@ -512,7 +512,7 @@ def build_evidence(items: list[dict], today: Optional[date] = None) -> dict:
         also = [{"source": g["source"], "date": g["date"], "url": g["url"]} for g in group[1:6]]
         types.append({"type": atype, "label": spec["label"], "status": best["status"],
                       "reliability": best["reliability"], "corroboration": best["corroboration"],
-                      "company_denies": denies,
+                      "company_denies": denies, "multiplier": best["multiplier"], "from_filing": bool(best["company_filing"]),
                       "lead": {"snippet": best["snippet"], "source": best["source"], "date": best["date"], "url": best["url"]}})
         if best["status"] in ("alleged", "under_investigation") and best["multiplier"] < 1.0:
             review.append({"type": atype, "label": spec["label"], "status": best["status"],
@@ -576,10 +576,9 @@ def build_evidence(items: list[dict], today: Optional[date] = None) -> dict:
 _NAME_SUFFIX = {"inc", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "llc", "lp", "holdings",
                 "holding", "group", "the", "sa", "nv", "ag", "se", "adr", "de", "new"}
 # One-word brand names that are also everyday words or other organisations: a bare mention proves nothing.
-_AMBIGUOUS_NAMES = {"target", "visa", "gap", "shell", "block", "square", "snap", "match", "carrier", "ford", "meta",
-                    "apple", "amazon", "oracle", "intel", "chase", "best", "dollar", "general", "national", "united",
-                    "american", "global", "first", "universal", "ally", "twilio", "unity", "paramount", "live",
-                    "comcast_", "hess", "sun", "air", "vulcan", "wayfair_", "royal", "citizens", "discover"}
+_AMBIGUOUS_NAMES = {"target", "visa", "gap", "shell", "block", "square", "snap", "match", "carrier", "best", "dollar",
+                    "general", "national", "united", "american", "global", "first", "universal", "ally", "unity",
+                    "paramount", "live", "sun", "air", "royal", "citizens", "discover", "chase", "domino"}
 _GENERIC_FIRST = {"united", "american", "first", "general", "national", "global", "international", "bank", "new", "advanced",
                   "western", "southern", "northern", "eastern", "central", "pacific", "atlantic", "great", "standard",
                   "royal", "star", "blue", "red", "green", "north", "south", "east", "west", "capital", "digital"}
@@ -710,7 +709,7 @@ def fetch_news(name: str, terms: list[str], *, ticker: str = "", now: Optional[f
 import collections
 
 _FILING_CACHE: "collections.OrderedDict[str, list[dict]]" = collections.OrderedDict()
-_FILING_CACHE_MAX = 64
+_FILING_CACHE_MAX = 512        # small (scanned items, not filing text); sized for a multi-ticker watchlist
 _FILING_LOCK = threading.Lock()
 LOOKBACK_8K_DAYS = 365
 NT_FORMS = ("NT 10-Q", "NT 10-K", "NT 20-F")
