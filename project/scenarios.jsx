@@ -323,22 +323,22 @@ function GreySwanCard({ data }) {
           </ul>
         </div>
         <div className="gs-foot-col">
-          <div className="lbl"><Icon name="check" size={11}/> Pre-staged mitigations — trigger-based, not calendar-based</div>
+          <div className="lbl"><Icon name="check" size={11}/> Actions to prepare now — each starts when a warning sign appears, not on a date</div>
           <ul className="scen-list">
             {data.mitigations.map((m, i) => <li key={i}>{m}</li>)}
           </ul>
         </div>
         <div className="gs-foot-col">
-          <div className="lbl"><Icon name="doc" size={11}/> Catalysts &amp; impacts at T+90</div>
+          <div className="lbl"><Icon name="doc" size={11}/> Warning signs and impact at day 90</div>
           <div style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.5}}>
             <div>
-              <div className="gs-foot-sublbl">Catalysts (joint)</div>
+              <div className="gs-foot-sublbl">Warning signs that would start it</div>
               <ul className="scen-list" style={{fontSize: 11}}>
                 {data.catalysts.map((c, i) => <li key={i}>{c}</li>)}
               </ul>
             </div>
             <div>
-              <div className="gs-foot-sublbl">Impacts at peak</div>
+              <div className="gs-foot-sublbl">Impact at the worst point</div>
               <ul className="scen-list" style={{fontSize: 11}}>
                 {data.impacts_at_max.map((c, i) => <li key={i}>{c}</li>)}
               </ul>
