@@ -165,7 +165,12 @@ def _link(review_id: int) -> str:
     return f"{_PUBLIC_URL}/?review={review_id}" if _PUBLIC_URL else f"/?review={review_id}"
 
 
-def _message(kind: str, ticker: str, partial: bool, reminders: int = 0) -> Tuple[str, str]:
+def _message(kind: str, ticker: str, partial: bool, reminders: int = 0, reason: str = "") -> Tuple[str, str]:
+    if kind == "risk_trigger":
+        body = f"New information changed the risk picture for {ticker}: {reason}. The register was re-collected and is waiting for Gate 1 review."
+        if partial:
+            body += " Some sources could not be collected — the gaps are listed in the review."
+        return (f"{ticker}: new information — risk assessment ready for review", body)
     if kind == "schedule_failed":
         return (f"Scheduled run for {ticker} failed", "The scheduled risk assessment could not collect its data. Open the schedule for details.")
     if kind == "review_reminder":
@@ -202,10 +207,10 @@ def _send_webhooks(title: str, body: str, link: str, ticker: str, review_id: Opt
 
 
 def notify(kind: str, *, ticker: str, review_id: Optional[int], owner_id: Optional[int],
-           partial: bool = False, reminders: int = 0) -> dict:
+           partial: bool = False, reminders: int = 0, reason: str = "") -> dict:
     """Notify the owner and manager in-app and fire the Slack/Teams webhooks once. Never raises."""
     people = recipients_for(owner_id)
-    title, body = _message(kind, ticker, partial, reminders)
+    title, body = _message(kind, ticker, partial, reminders, reason)
     link = _link(review_id) if review_id else "/"
     in_app = 0
     for p in people:
@@ -225,9 +230,14 @@ def notify(kind: str, *, ticker: str, review_id: Optional[int], owner_id: Option
 # ── Running one schedule ──────────────────────────────────────────────────────
 
 def run_schedule(schedule: dict, *, collectors: Optional[Dict[str, Callable]] = None,
-                 sleep: Optional[Callable[[float], None]] = None, now: Optional[datetime] = None) -> dict:
+                 sleep: Optional[Callable[[float], None]] = None, now: Optional[datetime] = None,
+                 trigger: Optional[dict] = None) -> dict:
     """Run one claimed schedule end to end. Always releases the claim and advances next_run_at,
-    even on failure, so a broken ticker cannot wedge the sweep or retry every tick."""
+    even on failure, so a broken ticker cannot wedge the sweep or retry every tick.
+
+    `trigger` is set when the run was started by risk_watch because new information warranted a
+    re-assessment (not by the calendar): it is stored in the snapshot so the reviewer sees what changed,
+    and the notification says so."""
     ticker = schedule["ticker"]
     now = now or _utcnow()
     next_at = logic.after_a_run(schedule, now) if schedule.get("enabled", True) else None
@@ -243,6 +253,8 @@ def run_schedule(schedule: dict, *, collectors: Optional[Dict[str, Callable]] = 
     fa = payloads.get("full_analysis") or {}
     snapshot = {"ticker": ticker, "collected_at": now.isoformat(), "options": schedule.get("options") or {},
                 "payloads": payloads, "errors": errors}
+    if trigger:
+        snapshot["trigger"] = trigger
     mgr = auth_db.get_manager_of(owner_id) if owner_id else None
     review_id = db.create_scheduled_review(
         schedule_id=schedule["id"], ticker=ticker, run_id=fa.get("_db_id"), snapshot=snapshot,
@@ -251,7 +263,8 @@ def run_schedule(schedule: dict, *, collectors: Optional[Dict[str, Callable]] = 
     db.finish_loop_schedule(schedule["id"], status=status,
                             error="; ".join(f"{e['source']}: {e['message']}" for e in errors) or None,
                             review_id=review_id, next_run_at=next_at)
-    sent = notify("review_ready", ticker=ticker, review_id=review_id, owner_id=owner_id, partial=bool(errors))
+    sent = notify("risk_trigger" if trigger else "review_ready", ticker=ticker, review_id=review_id, owner_id=owner_id,
+                  partial=bool(errors), reason=(trigger or {}).get("summary", ""))
     logger.info("scheduled run %s: %s, review %s, notified %s", ticker, status, review_id, sent["recipients"])
     return {"status": status, "review_id": review_id, "errors": errors, "notified": sent}
 
@@ -279,6 +292,13 @@ async def sweep_once() -> int:
             continue
         await asyncio.to_thread(run_schedule, sched)
         ran += 1
+    # Between calendar runs: re-read what can change a watched company's risks and start a review
+    # when something material did (risk_watch.py). Must never break the schedule sweep.
+    try:
+        import risk_watch
+        await asyncio.to_thread(risk_watch.watch_once)
+    except Exception as exc:
+        logger.warning("risk watch pass failed: %s", exc)
     await asyncio.to_thread(send_reminders)
     await asyncio.to_thread(db.purge_stale_scheduled_reviews, _STALE_REVIEW_DAYS)
     return ran

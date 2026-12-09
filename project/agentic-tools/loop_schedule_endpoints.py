@@ -7,6 +7,8 @@ reviews and in-app notifications.
     PUT    /loop-schedule/{ticker}                 Create / update it (caller becomes the owner)
     DELETE /loop-schedule/{ticker}                 Remove it
     POST   /loop-schedule/{ticker}/run-now         Collect now (same path the sweep uses)
+    GET    /loop-schedule/{ticker}/watch           What the event watcher last saw for this ticker
+    POST   /loop-schedule/{ticker}/watch/check     Check now for material new information (dry run by default)
     GET    /loop-schedule/reviews/mine             Pending reviews addressed to me (owner or manager)
     GET    /loop-schedule/reviews/{id}/snapshot    The collected payloads, replayed by the browser
     POST   /loop-schedule/reviews/{id}/resolve     Close a review (approved | overridden | dismissed)
@@ -162,6 +164,28 @@ def run_now(ticker: str, user: dict = Depends(require_screen_permission(_SCREEN,
     ctx = contextvars.copy_context()
     threading.Thread(target=ctx.run, args=(_work,), name=f"loop-run-now-{ticker}", daemon=True).start()
     return {"started": True}
+
+
+@router.get("/loop-schedule/{ticker}/watch")
+def watch_status(ticker: str, user: dict = Depends(require_screen_permission(_SCREEN))):
+    """The event watcher's view of a ticker: when it was last checked, what matters are active, and the
+    last time new information started a review (and why)."""
+    _require_db()
+    import risk_watch
+    return risk_watch.status(ticker)
+
+
+@router.post("/loop-schedule/{ticker}/watch/check")
+def watch_check(ticker: str, dry_run: bool = Query(default=True),
+                user: dict = Depends(require_screen_permission(_SCREEN, edit=True))):
+    """Check one ticker now. dry_run (default) only reports what changed and whether it would start a
+    review; dry_run=false does what the sweep would, including starting the review."""
+    _require_db()
+    sched = db.get_loop_schedule(ticker)
+    if not sched:
+        raise HTTPException(status_code=404, detail="No schedule for this ticker — the watchlist is the set of schedules")
+    import risk_watch
+    return risk_watch.check_ticker(sched, dry_run=dry_run)
 
 
 @router.get("/notifications")
