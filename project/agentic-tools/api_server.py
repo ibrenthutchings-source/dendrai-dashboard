@@ -239,6 +239,7 @@ except Exception:
 import github_endpoints
 import auth_db
 import auth_endpoints
+import posture_compare
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -3195,6 +3196,7 @@ def _build_digest_payload(ticker: str, from_row: Optional[dict], to_row: dict) -
     from_score = from_row.get("avg_score") if from_row else None
     score_delta = (to_score - from_score) if (to_score is not None and from_score is not None) else None
 
+    comparison = None
     if not from_row:
         headline = (
             f"{ticker}: first posture snapshot — avg score "
@@ -3203,21 +3205,21 @@ def _build_digest_payload(ticker: str, from_row: Optional[dict], to_row: dict) -
         )
         red_delta = amber_delta = green_delta = risk_count_delta = None
     else:
-        red_delta = to_row["red_count"] - from_row["red_count"]
-        amber_delta = to_row["amber_count"] - from_row["amber_count"]
-        green_delta = to_row["green_count"] - from_row["green_count"]
         risk_count_delta = to_row["risk_count"] - from_row["risk_count"]
-        direction = "worsened" if (score_delta or 0) > 0 else "improved" if (score_delta or 0) < 0 else "unchanged"
-        rag_bits = [f"{d:+d} {label}" for d, label in
-                    ((red_delta, "RED"), (amber_delta, "AMBER"), (green_delta, "GREEN")) if d]
-        rag_note = ", ".join(rag_bits) if rag_bits else "no RAG band changes"
-        headline = (
-            f"{ticker}: posture {direction} — avg score {_fmt_score(from_score)} -> {_fmt_score(to_score)} "
-            f"({_fmt_delta(score_delta)}). {rag_note}."
-        )
+        # Compare only risks present in both runs (and refuse a direction when the scoring basis
+        # changed) — whole-run totals read vanished risks as improvement. See posture_compare.py.
+        comparison = posture_compare.compare(db.get_risk_scores_for_run(from_row["run_id"]),
+                                             db.get_risk_scores_for_run(to_row["run_id"]))
+        headline = posture_compare.headline(ticker, comparison)
+        if comparison["direction"] == "not_comparable":
+            score_delta = red_delta = amber_delta = green_delta = None
+        else:
+            score_delta = comparison["avg_delta"]
+            red_delta, amber_delta, green_delta = (comparison["rag_delta"][k] for k in "RAG")
 
     return {
         "headline": headline,
+        "comparison": comparison,
         "from_run": from_row, "to_run": to_row,
         "avg_score_delta": score_delta,
         "red_delta": red_delta, "amber_delta": amber_delta,
@@ -3359,29 +3361,24 @@ def _build_change_summary(ticker: str) -> dict:
 
     changes: List[Dict[str, Any]] = []
 
-    # Per-risk band/score transitions, matched by the stable risk_ref key.
-    from_risks = {r["risk_ref"]: r for r in db.get_risk_scores_for_run(from_row["run_id"]) if r.get("risk_ref")}
-    to_risks = {r["risk_ref"]: r for r in db.get_risk_scores_for_run(to_row["run_id"]) if r.get("risk_ref")}
-    for ref, to_r in to_risks.items():
-        from_r = from_risks.get(ref)
-        if not from_r:
-            continue  # new risk this run — not a "change" to an existing one
-        from_rag, to_rag = _rag_word(from_r.get("rag")), _rag_word(to_r.get("rag"))
-        from_score, to_score = from_r.get("score"), to_r.get("score")
-        if from_score is None or to_score is None:
-            continue
-        delta = to_score - from_score
-        band_crossed = bool(from_rag and to_rag and from_rag != to_rag)
-        if not band_crossed and abs(delta) < _RISK_DELTA_MATERIAL:
-            continue
-        changes.append({
-            "type": "risk_band",
-            "materiality": "high" if band_crossed else "medium",
-            "risk_ref": ref, "name": to_r.get("name") or to_r.get("risk_name"),
-            "category": to_r.get("category"),
-            "from_band": from_rag, "to_band": to_rag,
-            "from_score": from_score, "to_score": to_score, "delta": delta,
-        })
+    # Per-risk band/score transitions, like-for-like only. When the earlier run used a different scoring
+    # basis (ratio-only baseline vs evidence-scored) a per-risk "move" is an artefact, so none are listed.
+    cmp_ = digest.get("comparison") or {}
+    notice = None
+    if cmp_.get("basis_changed"):
+        notice = digest["headline"]
+    else:
+        for m in cmp_.get("moves", []):
+            changes.append({
+                "type": "risk_band",
+                "materiality": "high" if m["crossed"] else "medium",
+                "risk_ref": m["risk_ref"], "name": m["name"], "category": m["category"],
+                "from_band": _rag_word(m["from_band"]), "to_band": _rag_word(m["to_band"]),
+                "from_score": m["from_score"], "to_score": m["to_score"], "delta": m["delta"],
+            })
+        for kind, names in (("risk_added", cmp_.get("added")), ("risk_dropped", cmp_.get("dropped"))):
+            for nm in names or []:
+                changes.append({"type": kind, "materiality": "info", "name": nm})
 
     # M-Score / Z-Score band crossings.
     m_change = _score_band_change("mscore_band", db.get_beneish_mscore(from_row["run_id"]), db.get_beneish_mscore(to_row["run_id"]), "m_score")
@@ -3400,6 +3397,7 @@ def _build_change_summary(ticker: str) -> dict:
         "from_run": {"run_id": from_row["run_id"], "run_at": from_row["run_at"]},
         "to_run": {"run_id": to_row["run_id"], "run_at": to_row["run_at"]},
         "headline": digest["headline"],
+        "notice": notice,
         "posture": {
             "avg_score_delta": digest["avg_score_delta"],
             "red_delta": digest["red_delta"], "amber_delta": digest["amber_delta"],

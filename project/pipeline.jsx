@@ -296,6 +296,7 @@ function Pipeline({ hubFocus, onFocusStage, onFocusGate, onGoHub,
           peerCompareLoading={peerCompareLoading} peerCompareError={peerCompareError}
           onAddPeerCompare={onAddPeerCompare} onRemovePeerCompare={onRemovePeerCompare}
           onClearPeerCompare={onClearPeerCompare}
+          intake={intake} loopProgress={loopProgress} signals={signals}
         />
       )}
       {focusedStage && (
@@ -380,7 +381,8 @@ function GateCanvas({ gate, state, output, appetiteLevel, appetiteThreshold, per
                        onSubmit, onOverride, onBack,
                        liveRssSignals, events, ratios, industry, pipelineTicker, onRerunFromS3,
                        forecasts, peerData, peerCompareList, peerCompareLoading, peerCompareError,
-                       onAddPeerCompare, onRemovePeerCompare, onClearPeerCompare }) {
+                       onAddPeerCompare, onRemovePeerCompare, onClearPeerCompare,
+                       intake = null, loopProgress = null, signals = [] }) {
   return (
     <div className="loop-canvas">
       <div className="canvas-nav">
@@ -410,6 +412,10 @@ function GateCanvas({ gate, state, output, appetiteLevel, appetiteThreshold, per
                 risks={output.s2?.risks || []}
                 onAckGateFlag={onAckGateFlag}
               />
+            </PipelinePanel>
+            <PipelinePanel label="Signal Intake" defaultOpen={true}>
+              <GateIntakeTabs intake={intake} loopProgress={loopProgress}
+                              signals={liveRssSignals?.length ? liveRssSignals : signals}/>
             </PipelinePanel>
             <PipelinePanel label="Fraud & Distress Signals" defaultOpen={true}>
               <FraudDistressPanel forecasts={forecasts} peerData={peerData} peerCompareList={peerCompareList} onAddObjective={onAddObjective}/>
@@ -488,6 +494,20 @@ function GateCanvas({ gate, state, output, appetiteLevel, appetiteThreshold, per
         </div>
       )}
     </div>
+  );
+}
+
+// Stage 1's Signal Intake tabs (RSS feeds, draft register, scoring methodology, risk-score forecast),
+// surfaced inside the Gate 1 review. They used to exist only on Stage 1's own canvas, which a pending
+// gate pins the screen away from — so the reviewer could not open them until the whole loop had finished.
+function GateIntakeTabs({ intake, loopProgress, signals }) {
+  const [tab, setTab] = React.useState("register");
+  const tabs = intakeTabs(intake, (signals || []).length);
+  return (
+    <>
+      <CanvasTabs tabs={tabs} active={tab} onChange={setTab}/>
+      <IntakePanel tab={tab} intake={intake} signals={signals} progress={loopProgress}/>
+    </>
   );
 }
 

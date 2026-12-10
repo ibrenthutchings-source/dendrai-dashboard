@@ -3584,6 +3584,16 @@ function WhatChangedDigest({ ticker, hasRun }) {
         </div>
       );
     }
+    if (c.type === "risk_added" || c.type === "risk_dropped") {
+      return (
+        <div key={i} className="wcd-row" style={{ "--i": i }}>
+          <span className="wcd-row-icon"><Icon name="flow" size={12}/></span>
+          <span className="wcd-row-text">
+            <b>{c.name}</b> {c.type === "risk_added" ? "is newly assessed this run" : "is no longer assessed (no supporting evidence this run) — not counted as an improvement"}
+          </span>
+        </div>
+      );
+    }
     const label = c.type === "mscore_band" ? "Beneish M-Score" : "Altman Z''-Score";
     return (
       <div key={i} className="wcd-row" style={{ "--i": i }}>
@@ -3596,7 +3606,8 @@ function WhatChangedDigest({ ticker, hasRun }) {
     );
   }
 
-  const hasMaterial = changes.length > 0;
+  // "info" rows (risks that appeared / disappeared) explain the comparison but are not themselves alerts.
+  const hasMaterial = changes.some(c => c.materiality !== "info");
   return (
     <div className={"wcd" + (hasMaterial ? " wcd-material" : "")}>
       <div className="wcd-head">
@@ -3606,7 +3617,7 @@ function WhatChangedDigest({ ticker, hasRun }) {
           <Icon name="x" size={11}/>
         </button>
       </div>
-      {hasMaterial && <div className="wcd-rows">{changes.map(changeLine)}</div>}
+      {changes.length > 0 && <div className="wcd-rows">{changes.map(changeLine)}</div>}
     </div>
   );
 }
