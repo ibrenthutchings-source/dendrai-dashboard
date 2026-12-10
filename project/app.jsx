@@ -3594,6 +3594,9 @@ function WhatChangedDigest({ ticker, hasRun }) {
         </div>
       );
     }
+    // Only the two score gauges are left; an unknown row type (or one missing its bands) is skipped
+    // rather than allowed to crash the whole banner — it renders on every Risk Loop page.
+    if ((c.type !== "mscore_band" && c.type !== "zscore_band") || !c.from_band || !c.to_band) return null;
     const label = c.type === "mscore_band" ? "Beneish M-Score" : "Altman Z''-Score";
     return (
       <div key={i} className="wcd-row" style={{ "--i": i }}>
