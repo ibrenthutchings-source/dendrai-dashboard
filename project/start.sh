@@ -17,10 +17,11 @@ uvicorn api_server:app --host 127.0.0.1 --port 8001 &
 UVICORN_PID=$!
 echo "uvicorn started (PID ${UVICORN_PID})"
 
-# Wait up to 30 s for uvicorn to answer /health.
+# Wait up to 90 s for uvicorn to answer /health (startup = imports + migrations + seeding + MCP sessions;
+# it has taken ~30 s on Railway, so a 30 s cap raced it).
 # python3 is always available; wget/curl are not in python:3.12-slim.
 i=0
-while [ $i -lt 30 ]; do
+while [ $i -lt 90 ]; do
   i=$((i + 1))
 
   # Bail immediately if uvicorn crashed.
