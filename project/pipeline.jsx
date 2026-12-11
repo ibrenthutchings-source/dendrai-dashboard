@@ -418,7 +418,7 @@ function GateCanvas({ gate, state, output, appetiteLevel, appetiteThreshold, per
                               signals={liveRssSignals?.length ? liveRssSignals : signals}/>
             </PipelinePanel>
             <PipelinePanel label="Fraud & Distress Signals" defaultOpen={true}>
-              <FraudDistressPanel forecasts={forecasts} peerData={peerData} peerCompareList={peerCompareList} onAddObjective={onAddObjective}/>
+              <FraudDistressPanel forecasts={forecasts} peerData={peerData} peerCompareList={peerCompareList} onAddObjective={onAddObjective} ticker={pipelineTicker}/>
             </PipelinePanel>
             <PipelinePanel label="Forecasts" defaultOpen={true}>
               <ForecastsPanel
@@ -840,7 +840,7 @@ function PipelinePanel({ label, defaultOpen = true, children }) {
 // extracted out of S1Body's "Fraud & Distress Signals" tab so Gate 1's review
 // screen can show the same content inline instead of forcing the reviewer
 // back to Loop overview -> Stage 1 -> this tab to see it (see GateCanvas).
-function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], onAddObjective }) {
+function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], onAddObjective, ticker = "" }) {
   const gaugePeers = [
     ...(peerData?.peers || []),
     ...peerCompareList.map(p => ({ ticker: p.ticker, z_score: p.zscore, m_score: p.mscore })),
@@ -858,7 +858,7 @@ function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], 
             <MSG m={ms.m} peers={gaugePeers}/>
             <div style={{display:"flex", flexDirection:"column", gap:4, marginTop:8, fontSize:11, color:"var(--ink-2)"}}>
               <div style={{display:"flex", gap:10}}>
-                <span className="mono" style={{color:"var(--ink-4)"}}>M = {ms.m?.toFixed(2)}</span>
+                <span className="mono" style={{color:"var(--ink-4)"}}>{ticker || "M"} = {ms.m?.toFixed(2)}</span>
                 <span className="mono" style={{
                   padding:"1px 7px", borderRadius:4, fontSize:10,
                   background: ms.m > -1.78 ? "var(--red-soft)" : ms.m > -2.22 ? "var(--amber-soft)" : "var(--green-soft)",
@@ -1942,7 +1942,7 @@ function S1Body({ output, signals, livefacts, ticker: tickerProp = "", narrative
       )}
 
       {activeTab === "signals" && (
-        <FraudDistressPanel forecasts={forecasts} peerData={peerData} peerCompareList={peerCompareList} onAddObjective={onAddObjective}/>
+        <FraudDistressPanel forecasts={forecasts} peerData={peerData} peerCompareList={peerCompareList} onAddObjective={onAddObjective} ticker={ticker}/>
       )}
 
       {activeTab === "history" && <RunHistoryPanel ticker={ticker} />}

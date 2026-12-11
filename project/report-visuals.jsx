@@ -50,7 +50,7 @@ function _RvBlock({ title, note, children }) {
 }
 
 /** Beneish M-Score and Altman Z''-Score gauges, exactly as the Fraud & Distress panel draws them. */
-function ReportRiskGauges({ mscore, zscore, peers = [] }) {
+function ReportRiskGauges({ mscore, zscore, peers = [], ticker = "" }) {
   const MSG = window.MScoreGauge, ZSG = window.ZScoreGauge;
   const m = mscore?.m ?? mscore?.m_score, z = zscore?.z ?? zscore?.z_score;
   const haveM = MSG && Number.isFinite(m), haveZ = ZSG && Number.isFinite(z);
@@ -68,7 +68,7 @@ function ReportRiskGauges({ mscore, zscore, peers = [] }) {
             <_RvSub>Earnings Manipulation Risk — Beneish M-Score</_RvSub>
             <MSG m={m} peers={peers} />
             <div style={{ display: "flex", gap: 10, marginTop: 6, fontSize: 11 }}>
-              <span className="mono" style={{ color: "var(--ink-4)" }}>M = {m.toFixed(2)}</span>
+              <span className="mono" style={{ color: "var(--ink-4)" }}>{ticker || "M"} = {m.toFixed(2)}</span>
               {m > -1.78 ? chip("ELEVATED", "red") : m > -2.22 ? chip("GRAY ZONE", "amber") : chip("NORMAL", "green")}
             </div>
             {mscore?.key_driver && <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 4 }}>Key driver: {mscore.key_driver}</div>}

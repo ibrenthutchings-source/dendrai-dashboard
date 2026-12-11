@@ -175,7 +175,7 @@ function EvidencePackModal({ open, onClose, runId, ticker }) {
                 const packRisks = (d.risk_scores || []).map(window.riskFromEvidencePackRow);
                 return (
                   <>
-                    <ReportRiskGauges mscore={d.mscore} zscore={d.zscore}/>
+                    <ReportRiskGauges mscore={d.mscore} zscore={d.zscore} ticker={ticker}/>
                     <ReportHeatMaps risks={packRisks}
                       note="Impact and likelihood are recovered from each stored risk's evidence trail (score = impact × likelihood; likelihood = 1 + Σ evidence points). The plane's dashed circles project Q4 from the stored velocity."/>
                     <ReportRegisterTable risks={packRisks} title="Risk Register"/>

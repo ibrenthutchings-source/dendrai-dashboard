@@ -308,7 +308,7 @@ function ReportModal({ open, onClose, payload }) {
           )}
 
           {/* Same gauges, heat map / risk plane, charts and register presentation as the Risk Loop */}
-          <ReportRiskGauges mscore={forecasts?.mscore} zscore={forecasts?.zscore}/>
+          <ReportRiskGauges mscore={forecasts?.mscore} zscore={forecasts?.zscore} ticker={ticker || entity}/>
           <ReportHeatMaps risks={risks}/>
           <ReportRegisterTable risks={risks}/>
           <ReportForecastCharts forecasts={forecasts}/>
