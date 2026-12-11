@@ -3,14 +3,14 @@
    ============================================================ */
 
 function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario }) {
-  if (!scenarios) return <Empty>Run the loop to populate scenarios. Once the base ensemble is anchored, Bear / Bull cases auto-generate from FRED correlates.</Empty>;
+  if (!scenarios) return <Empty>Run the risk loop to fill in these scenarios. Once the most likely case is set, the Bear (worse) and Bull (better) cases are built automatically from economic indicators.</Empty>;
   return (
     <div data-screen-label="Scenarios">
       <div className="panel-head">
         <div>
-          <div className="kicker">Scenario stress test</div>
-          <div className="panel-title mt-8">Bear · Base · Bull · Grey Swan · Reverse Stress · Historical Analogs · AI Governance</div>
-          <div className="panel-sub">Three explicitly-modelled futures with quantified macro shifts, risk re-scoring, and audit-objective re-prioritization. Grey Swan tracks a single foreseeable cascade where a low-band risk escalates through one quarter; the sections below add a backward-solved breakpoint analysis, real-world macro replays, and a cross-cutting AI-agent governance cascade.</div>
+          <div className="kicker">What-if scenarios</div>
+          <div className="panel-title mt-8">Bear · Base · Bull · Grey Swan · Breaking Point · Past Crises Replayed · AI Oversight</div>
+          <div className="panel-sub">Three worked-out futures: Bear (things go badly), Base (most likely) and Bull (things go well). Each shows what happens to sales, margins and the risk scores. A Grey Swan is an unlikely but believable event that is not on the risk register today, followed through 90 days to show how it could snowball. The sections below add a "breaking point" check (how much would have to go wrong before the business is in serious trouble), replays of real past crises, and an AI-oversight scenario.</div>
         </div>
       </div>
 
@@ -20,21 +20,21 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             <div className="head">
               <span className="tag">{sc.id.toUpperCase()}</span>
               <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>
-                {sc.probability} probability
+                {sc.probability} chance
               </span>
             </div>
             <div className="scen-name">{sc.name}</div>
             <div className="scen-desc">{sc.description}</div>
 
             <div className="scen-metrics">
-              <ScenM l="Revenue Δ"     v={`${sc.revenue_impact_pct > 0 ? "+" : ""}${sc.revenue_impact_pct}%`}/>
-              <ScenM l="Margin Δ"      v={`${sc.gross_margin_impact_bps > 0 ? "+" : ""}${sc.gross_margin_impact_bps} bps`}/>
-              <ScenM l="Revenue at risk" v={sc.revenue_at_risk_m == null ? "—" : sc.revenue_at_risk_m >= 0 ? `$${sc.revenue_at_risk_m}M` : `−$${Math.abs(sc.revenue_at_risk_m)}M`}/>
-              <ScenM l="Runway"        v={`${sc.runway_days}d`}/>
+              <ScenM l="Sales change"     v={`${sc.revenue_impact_pct > 0 ? "+" : ""}${sc.revenue_impact_pct}%`}/>
+              <ScenM l="Margin change"      v={`${sc.gross_margin_impact_bps > 0 ? "+" : ""}${(sc.gross_margin_impact_bps / 100).toFixed(1)} pts`}/>
+              <ScenM l="Sales at risk" v={sc.revenue_at_risk_m == null ? "—" : sc.revenue_at_risk_m >= 0 ? `$${sc.revenue_at_risk_m}M` : `−$${Math.abs(sc.revenue_at_risk_m)}M`}/>
+              <ScenM l="Cash lasts"        v={`${sc.runway_days} days`}/>
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Scenario assumptions</div>
+              <div className="lbl">What we assumed</div>
               <div className="scen-pills">
                 {Object.entries(sc.assumptions || {}).map(([label, val]) => (
                   <span key={label} className="scen-pill">{label} {String(val)}</span>
@@ -43,7 +43,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             </div>
 
             <div className="scen-section">
-              <div className="lbl">KRIs crossing RED</div>
+              <div className="lbl">Warning indicators turning red</div>
               <div className="scen-pills">
                 {sc.kris_red.length === 0
                   ? <span className="scen-pill">None</span>
@@ -52,14 +52,14 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Top audit focus</div>
+              <div className="lbl">What auditors should look at</div>
               <ul className="scen-list">
                 {sc.audit_focus.map((a, i) => <li key={i}>{a}</li>)}
               </ul>
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Liquidity / recovery</div>
+              <div className="lbl">Cash position and time to recover</div>
               <div style={{display:"flex", gap: 6, marginTop: 4}}>
                 <Pill tone={sc.liquidity === "SUFFICIENT" ? "ok" : "warn"}>{sc.liquidity}</Pill>
                 <span className="scen-pill">{sc.recovery.replace(/_/g, " ").toLowerCase()}</span>
@@ -67,7 +67,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Peer positioning</div>
+              <div className="lbl">Compared with similar companies</div>
               <div style={{fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.5}}>{sc.vs_peers}</div>
             </div>
           </div>
@@ -87,28 +87,28 @@ function ReverseStressCard({ data }) {
   return (
     <div className="scen-card reverse-stress" style={{marginTop: 14}}>
       <div className="head">
-        <span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>REVERSE STRESS TEST</span>
+        <span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>BREAKING POINT CHECK</span>
         <span className="mono" style={{fontSize: 10, color: data.already_breached ? "var(--red-ink)" : "var(--ink-3)"}}>
-          {data.already_breached ? "ALREADY BREACHED" : `${data.headroom_pts}pts headroom`}
+          {data.already_breached ? "ALREADY BREACHED" : `${data.headroom_pts} points of room`}
         </span>
       </div>
       <div className="scen-name">{data.breakpoint.label}</div>
       <div className="scen-desc">{data.breakpoint.definition}</div>
 
       <div className="scen-metrics">
-        <ScenM l="Current FCF margin" v={`${data.current_fcf_margin_pct}%`}/>
-        <ScenM l="Headroom" v={`${data.headroom_pts}pts`}/>
-        <ScenM l="Rev decline to breach" v={`${data.required_shock.revenue_decline_pts}pt`}/>
-        <ScenM l="Margin compression to breach" v={`${data.required_shock.margin_compression_bps}bps`}/>
+        <ScenM l="Cash generated today" v={`${data.current_fcf_margin_pct}%`}/>
+        <ScenM l="Room before the limit" v={`${data.headroom_pts} points`}/>
+        <ScenM l="Sales fall that would break it" v={`${data.required_shock.revenue_decline_pts}%`}/>
+        <ScenM l="Margin squeeze that would break it" v={`${(data.required_shock.margin_compression_bps / 100).toFixed(1)} points`}/>
       </div>
 
       <div className="scen-section">
-        <div className="lbl">Backward-solved narrative</div>
+        <div className="lbl">In plain words</div>
         <div style={{fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.5}}>{data.narrative}</div>
       </div>
 
       <div className="scen-section">
-        <div className="lbl">Contributing risks · {data.primary_vector} vector</div>
+        <div className="lbl">Risks that matter most · most likely route: {data.primary_vector === "revenue" ? "falling sales" : "shrinking margins"}</div>
         <div className="scen-pills">
           {data.contributing_risks.map(r => (
             <span key={r.id} className={`scen-pill${r.rag === "R" ? " red" : ""}`}>{r.id} {r.name} · {r.share}%</span>
@@ -117,14 +117,14 @@ function ReverseStressCard({ data }) {
       </div>
 
       <div className="scen-section">
-        <div className="lbl">Monitoring KRIs</div>
+        <div className="lbl">Warning signs to watch</div>
         <ul className="scen-list">
           {data.monitoring_kris.map((k, i) => <li key={i}>{k}</li>)}
         </ul>
       </div>
 
       <div className="scen-section">
-        <div className="lbl">Audit focus</div>
+        <div className="lbl">What auditors should look at</div>
         <ul className="scen-list">
           {data.audit_focus.map((a, i) => <li key={i}>{a}</li>)}
         </ul>
@@ -137,8 +137,8 @@ function ReverseStressCard({ data }) {
 function HistoricalAnalogsGrid({ data }) {
   return (
     <div style={{marginTop: 14}}>
-      <div className="kicker">Historical analog replay</div>
-      <div className="panel-sub" style={{marginBottom: 10}}>Real macro shocks replayed against current ratios using this industry's FRED correlation sensitivities — not synthetic assumptions.</div>
+      <div className="kicker">Past crises replayed on today's numbers</div>
+      <div className="panel-sub" style={{marginBottom: 10}}>Real past economic shocks, applied to this company's current figures based on how this industry has historically reacted to the economy. These are not made-up assumptions.</div>
       <div className="scen-grid">
         {data.map(h => (
           <div key={h.id} className="scen-card analog">
@@ -150,12 +150,12 @@ function HistoricalAnalogsGrid({ data }) {
             <div className="scen-desc">{h.parallel}</div>
 
             <div className="scen-metrics">
-              <ScenM l="Revenue Δ" v={`${h.revenue_impact_pct}%`}/>
-              <ScenM l="Revenue at risk" v={`$${h.revenue_at_risk_m}M`}/>
+              <ScenM l="Sales change" v={`${h.revenue_impact_pct}%`}/>
+              <ScenM l="Sales at risk" v={`$${h.revenue_at_risk_m}M`}/>
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Realised macro deltas</div>
+              <div className="lbl">What happened to the economy then</div>
               <div className="scen-pills">
                 {Object.entries(h.realized_deltas).map(([k, v]) => (
                   <span key={k} className="scen-pill">{k.replace(/_/g, " ")} {v > 0 ? "+" : ""}{v}</span>
@@ -205,13 +205,19 @@ function GreySwanCard({ data }) {
             <span className="muted"> · </span>
             <span className="mono" style={{color: "var(--ink-3)"}}>{data.probability}</span>
           </div>
+          {data.as_of && (
+            <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>
+              Built {new Date(data.as_of).toLocaleString()} from {data.built_from?.assessed_risks ?? "?"} assessed risks
+              · refreshes only when a loop is re-run
+            </div>
+          )}
           <div className="gs-headline">{data.headline}</div>
           <div className="gs-desc">{data.description}</div>
           {data.selection && (
             <div className="gs-desc" style={{fontSize: 11.5, color: "var(--ink-3)", marginTop: 6}}>
               {data.selection.basis === "evidence"
-                ? <>Chosen because of the evidence in this entity's own register (event score {data.selection.event_score}): {data.selection.drivers.slice(0, 3).map(d => `${d.label} [${d.source}]`).join("; ")}.</>
-                : "No adverse evidence maps to any tail event yet, so the industry default is shown."}
+                ? <>Picked because of evidence already in this company's own risk register (match score {data.selection.event_score}): {data.selection.drivers.slice(0, 3).map(d => `${d.label} [${d.source}]`).join("; ")}.</>
+                : "Nothing in the evidence points to any particular rare event yet, so the usual one for this industry is shown."}
             </div>
           )}
         </div>
@@ -222,7 +228,7 @@ function GreySwanCard({ data }) {
                 {data.starting_rag === 'R' ? 'HIGH' : data.starting_rag === 'A' ? 'MEDIUM' : 'LOW'}
               </span>
               <div className="gs-arc-val mono">{data.starting_score.toFixed(1)}</div>
-              <div className="gs-arc-lab">T0 · today</div>
+              <div className="gs-arc-lab">Today</div>
             </div>
             <Icon name="chev-r" size={20} className="muted"/>
             <div className="gs-arc-side">
@@ -230,14 +236,14 @@ function GreySwanCard({ data }) {
                 {data.ending_rag === 'R' ? 'HIGH' : data.ending_rag === 'A' ? 'MEDIUM' : 'LOW'}
               </span>
               <div className="gs-arc-val mono" style={{color: ragInk[data.ending_rag]}}>{data.ending_score.toFixed(1)}</div>
-              <div className="gs-arc-lab">T+90 · projected</div>
+              <div className="gs-arc-lab">In 90 days · projected</div>
             </div>
           </div>
           {data.peak_impact_m > 0 && (
             <div style={{marginTop: 12, textAlign: "center", padding: "8px 12px", background: "var(--red-soft)", borderRadius: 6}}>
-              <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Revenue at risk · T+90</div>
+              <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Sales at risk · by day 90</div>
               <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~${data.peak_impact_m}M</div>
-              <div style={{fontSize: 10, color: "var(--ink-3)"}}>≈{Math.abs(data.revenue_impact_pct)}% of annual revenue</div>
+              <div style={{fontSize: 10, color: "var(--ink-3)"}}>about {Math.abs(data.revenue_impact_pct)}% of a year's sales</div>
             </div>
           )}
         </div>
@@ -284,22 +290,22 @@ function GreySwanCard({ data }) {
           <div key={i} className="gs-step" style={{borderTopColor: ragColor[t.rag]}}>
             <div className="gs-step-head">
               <div>
-                <span className="gs-step-t mono">{t.t}</span>
+                <span className="gs-step-t mono">{t.t === "T+0" ? "Today" : String(t.t).replace(/^T\+/, "Day ")}</span>
                 <span className="gs-step-lbl"> · {t.label}</span>
               </div>
               <span className="rag-chip" style={{background: ragSoft[t.rag], color: ragInk[t.rag]}}>{t.rag === "R" ? "HIGH" : t.rag === "A" ? "MED" : "LOW"}</span>
             </div>
             <div className="gs-step-metrics">
               <div className="scen-m">
-                <div className="l">Score</div>
+                <div className="l">Risk score</div>
                 <div className="v" style={{color: ragInk[t.rag]}}>{t.score.toFixed(1)}</div>
               </div>
               <div className="scen-m">
-                <div className="l">Likelihood</div>
+                <div className="l">Chance</div>
                 <div className="v">{(t.likelihood * 100).toFixed(0)}%</div>
               </div>
               <div className="scen-m" style={{gridColumn: "span 2"}}>
-                <div className="l">Impact</div>
+                <div className="l">What happens</div>
                 <div className="v">{t.impact}{t.impact_$m > 0 ? <span className="muted mono" style={{fontWeight: 400, marginLeft: 6, fontSize: 11}}>· ${t.impact_$m}M</span> : null}</div>
               </div>
             </div>
@@ -307,7 +313,7 @@ function GreySwanCard({ data }) {
               {t.signals.map((s, j) => <div key={j} className="gs-sig-row"><span className="mono">·</span><span>{s}</span></div>)}
             </div>
             <div className="gs-step-action">
-              <div className="gs-step-action-lbl">Audit response</div>
+              <div className="gs-step-action-lbl">What the audit team should do</div>
               <div className="gs-step-action-v">{t.action}</div>
             </div>
           </div>
@@ -317,7 +323,7 @@ function GreySwanCard({ data }) {
       {/* Side-by-side: early warnings + mitigations */}
       <div className="gs-foot">
         <div className="gs-foot-col">
-          <div className="lbl"><Icon name="alert" size={11}/> Early-warning signals — what to monitor between T0 and T30</div>
+          <div className="lbl"><Icon name="alert" size={11}/> Early warning signs — what to watch for in the first 30 days</div>
           <ul className="scen-list">
             {data.early_warnings.map((w, i) => <li key={i}>{w}</li>)}
           </ul>
@@ -329,16 +335,16 @@ function GreySwanCard({ data }) {
           </ul>
         </div>
         <div className="gs-foot-col">
-          <div className="lbl"><Icon name="doc" size={11}/> Warning signs and impact at day 90</div>
+          <div className="lbl"><Icon name="doc" size={11}/> What would start it, and how bad it gets by day 90</div>
           <div style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.5}}>
             <div>
-              <div className="gs-foot-sublbl">Warning signs that would start it</div>
+              <div className="gs-foot-sublbl">What would set it off</div>
               <ul className="scen-list" style={{fontSize: 11}}>
                 {data.catalysts.map((c, i) => <li key={i}>{c}</li>)}
               </ul>
             </div>
             <div>
-              <div className="gs-foot-sublbl">Impact at the worst point</div>
+              <div className="gs-foot-sublbl">How bad it could get</div>
               <ul className="scen-list" style={{fontSize: 11}}>
                 {data.impacts_at_max.map((c, i) => <li key={i}>{c}</li>)}
               </ul>

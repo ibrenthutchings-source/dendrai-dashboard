@@ -510,30 +510,30 @@ window.RISK_ENGINE = (function () {
     const bullImpact = ratios.revGrowth != null ? (ratios.revGrowth + 0.08) : 0.05;
     const bullRiskM  = revM != null ? Math.max(0, Math.round(revM * -bullImpact))                                      : 0;
     return [
-      { id:'bear', name:`Bear — Dual risk materialisation: ${risks[0]?.name?.split('—')[0].trim() || 'Primary Risk'} + macro stress`,
-        description: `${topRed.length > 0 ? `Red risks ${topRed.join(', ')} materialise simultaneously` : 'Top two amber risks elevate to red'}. Revenue contracts 15–25%, gross margin compressed ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'materially'}. FCF turns negative; covenant headroom at risk.`,
+      { id:'bear', name:`Bear — Several risks go wrong at once: ${risks[0]?.name?.split('—')[0].trim() || 'Primary Risk'} plus a weak economy`,
+        description: `${topRed.length > 0 ? `The red risks (${topRed.join(', ')}) all go wrong together` : 'The top two amber risks get worse and turn red'}. Sales fall by 15–25% and the profit margin on products sold shrinks ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'sharply'}. The business starts burning cash, and it gets harder to stay within loan conditions.`,
         probability:'MEDIUM', revenue_impact_pct:-18, gross_margin_impact_bps:-380,
         revenue_at_risk_m: bearRiskM,
         runway_days:30, liquidity:'CONSTRAINED', kris_red: topRed.slice(0,3),
-        recovery:'PROLONGED_5Q_PLUS', audit_focus:['Reserve/accrual adequacy','Covenant compliance','Going-concern disclosure'],
-        vs_peers:`${ticker} most exposed relative to sector on ${risks[0]?.name?.split('—')[0] || 'primary risk category'}.`,
-        assumptions:{ 'Rev Δ':'-18%', 'Margin Δ':'-380bps', 'Macro':'contractionary', 'Liquidity':'constrained' } },
-      { id:'base', name:`Base — Managed risk profile; key controls hold`,
-        description: `Risk scores stabilise with current controls effective. Revenue growth ${revStr}, gross margin near ${gmStr}. Primary risks remain elevated but within appetite. MAP implementation proceeds on schedule.`,
+        recovery:'PROLONGED_5Q_PLUS', audit_focus:['Are the money set aside for losses and expected costs big enough?','Are we meeting our loan conditions?','Is the going-concern disclosure (can the business keep operating?) adequate?'],
+        vs_peers:`${ticker} is more exposed than similar companies on ${risks[0]?.name?.split('—')[0] || 'its biggest risk area'}.`,
+        assumptions:{ 'Sales change':'-18%', 'Margin change':'-3.8 pts', 'Economy':'shrinking', 'Cash':'tight' } },
+      { id:'base', name:`Base — Most likely case: current controls keep working`,
+        description: `Risk scores level off because current controls keep working. Sales growth is ${revStr} and the profit margin on products sold stays near ${gmStr}. The biggest risks stay high but within what the company has said it can accept. Fix-it plans (MAPs) are delivered on time.`,
         probability:'HIGH', revenue_impact_pct: ratios.revGrowth!=null?Math.round(ratios.revGrowth*100):-3,
         gross_margin_impact_bps:-50, revenue_at_risk_m: baseRiskM,
         runway_days:60, liquidity:'SUFFICIENT', kris_red: topRed.slice(0,1),
-        recovery:'MODERATE_3_4Q', audit_focus:['Top-3 risk remediation','MAP completion vs. due dates','Velocity trend monitoring'],
-        vs_peers:`${ticker} in line with sector; focused execution on P1 MAPs required.`,
-        assumptions:{ 'Rev Δ': revStr, 'Margin Δ':'−50bps', 'Controls':'hold', 'MAP':'on-track' } },
-      { id:'bull', name:`Bull — Risk reduction + favourable macro`,
-        description: `MAP implementation ahead of schedule; primary risks step down one RAG level. Revenue recovers ${ratios.revGrowth!=null&&ratios.revGrowth<0?'to flat/modest growth':'accelerates'}, gross margin expands. All covenant ratios comfortable.`,
+        recovery:'MODERATE_3_4Q', audit_focus:['Fixing the top 3 risks','Are fix-it plans (MAPs) finishing by their due dates?','Watching how fast risks are moving'],
+        vs_peers:`${ticker} is in line with similar companies; the top-priority fix-it plans (P1 MAPs) must be delivered.`,
+        assumptions:{ 'Sales change': revStr, 'Margin change':'−0.5 pts', 'Controls':'hold', 'Fix-it plans':'on track' } },
+      { id:'bull', name:`Bull — Risks fall and the economy helps`,
+        description: `Fix-it plans (MAPs) finish early and the biggest risks drop one colour band. Sales ${ratios.revGrowth!=null&&ratios.revGrowth<0?'return to flat or modest growth':'grow faster'} and the profit margin on products sold improves. Every loan condition is met with room to spare.`,
         probability:'LOW', revenue_impact_pct: ratios.revGrowth!=null?Math.round((ratios.revGrowth+0.08)*100):5,
         gross_margin_impact_bps:150, revenue_at_risk_m: bullRiskM,
         runway_days:90, liquidity:'COMFORTABLE', kris_red:[],
-        recovery:'NONE', audit_focus:['Control effectiveness validation','Revenue recognition on accelerated bookings'],
-        vs_peers:`${ticker} outperforms sector on risk-adjusted basis if MAP programme executes.`,
-        assumptions:{ 'Rev Δ':'+5–8% above base', 'MAP':'ahead of schedule', 'Macro':'expansionary', 'Liquidity':'comfortable' } },
+        recovery:'NONE', audit_focus:['Check that controls really are working','Check that sales booked early are recorded in the right period'],
+        vs_peers:`${ticker} would do better than similar companies, taking risk into account, if the fix-it plans are delivered.`,
+        assumptions:{ 'Sales change':'+5–8% above base', 'Fix-it plans':'ahead of schedule', 'Economy':'growing', 'Cash':'comfortable' } },
     ];
   }
 
@@ -719,6 +719,10 @@ window.RISK_ENGINE = (function () {
       peak_impact_m: imp90,
       revenue_impact_pct: -35,
       probability: 'LOW · plausible',
+      // Provenance: the scenario is derived from the register it was built from and only
+      // changes when a loop is re-run, so say when and from what.
+      as_of: new Date().toISOString(),
+      built_from: { assessed_risks: risks.length, anchor_score: anchor.score },
       selection: evidenceDriven
         ? { basis: 'evidence', event_score: +pick.total.toFixed(2), categories: (event.tx || []), drivers }
         : { basis: 'default', event_score: 0, categories: (event.tx || []), drivers: [] },
@@ -799,8 +803,8 @@ window.RISK_ENGINE = (function () {
     return {
       id: 'reverse-stress',
       breakpoint: {
-        label: 'Going-concern / covenant-style trigger',
-        definition: `FCF margin falls to ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% or below`,
+        label: 'Going-concern warning level',
+        definition: `Cash generated falls to ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% of sales or below, the point where auditors would question whether the business can keep operating`,
       },
       already_breached: alreadyBreached,
       current_fcf_margin_pct: +(currentFcfMargin * 100).toFixed(1),
@@ -811,16 +815,16 @@ window.RISK_ENGINE = (function () {
         margin_compression_bps: marginOnlyBps,
       },
       narrative: alreadyBreached
-        ? `${ticker} is already at or beyond the going-concern trigger on current FCF margin (${(currentFcfMargin * 100).toFixed(1)}%) — this is a live finding, not a forward scenario.`
-        : `From today's FCF margin of ${(currentFcfMargin * 100).toFixed(1)}%, ${ticker} has ${(gap * 100).toFixed(1)}pts of headroom before crossing the going-concern trigger. That headroom is consumed by either a further ${revOnlyPct}pt revenue decline alone, or ${marginOnlyBps}bps of additional gross-margin compression alone — whichever arrives first is the vector to monitor.`,
+        ? `${ticker} is already at or past the going-concern warning level: it generates ${(currentFcfMargin * 100).toFixed(1)}% of sales in cash. This is a problem today, not a what-if.`
+        : `Today ${ticker} generates ${(currentFcfMargin * 100).toFixed(1)}% of sales in cash, which leaves ${(gap * 100).toFixed(1)} points of room before the going-concern warning level. A further ${revOnlyPct}% fall in sales on its own would use up that room, or so would a ${(marginOnlyBps / 100).toFixed(1)}-point squeeze on the profit margin on its own. Whichever of the two looks more likely is the one to watch.`,
       contributing_risks: contributingRisks,
-      monitoring_kris: contributors.map(r => `${r.id} velocity ≥ +2 (currently ${r.velocity > 0 ? '+' : ''}${r.velocity})`),
+      monitoring_kris: contributors.map(r => `${r.id} speeding up by 2 or more (now moving ${r.velocity > 0 ? '+' : ''}${r.velocity})`),
       audit_focus: [
-        'Covenant headroom recalculation using latest trailing-twelve-month FCF',
-        'Going-concern disclosure adequacy if headroom is less than two quarters at current burn trend',
+        'Recalculate how close we are to breaking loan conditions, using cash generated over the latest 12 months',
+        'Check the going-concern disclosure if there is less than two quarters of room at the current rate of cash burn',
         primaryVector === 'revenue'
-          ? 'Revenue recognition and backlog quality — primary breach vector'
-          : 'Accrual and reserve adequacy — primary breach vector',
+          ? 'Check sales are recorded correctly and the order backlog is sound — the most likely way to cross the warning level'
+          : 'Check that money set aside for expected costs and losses is big enough — the most likely way to cross the warning level',
       ],
     };
   }
@@ -872,11 +876,11 @@ window.RISK_ENGINE = (function () {
       prob_decline: sim.probDecline,
       histogram,
       assumptions: [
-        `${nSims.toLocaleString()} Monte Carlo simulations over a ${horizonQ}-quarter horizon, seeded from the same volatility model used in the Revenue Forecast confidence band`,
-        `Quarterly volatility of ${(volatility * 100).toFixed(1)}% derived from trailing revenue history (6% fallback when fewer than 3 quarters of history exist)`,
-        `Growth path compounds the latest annual trend (${(trend * 100).toFixed(1)}%) into a constant quarterly rate — no mean reversion or seasonality is applied`,
-        'VaR/CVaR are expressed as a $ revenue decline from the current run-rate over the horizon, not a P&L, EPS, or cash impact',
-        'Simulated returns are drawn i.i.d. from a normal distribution (Box-Muller transform) — real revenue shocks are typically fatter-tailed and autocorrelated, so these figures understate true tail risk',
+        `We ran ${nSims.toLocaleString()} possible futures for the next ${horizonQ} quarters (a method called Monte Carlo simulation), using the same ups-and-downs pattern as the Revenue Forecast range`,
+        `Revenue typically moves about ${(volatility * 100).toFixed(1)}% from one quarter to the next, based on past results (6% is assumed when there are fewer than 3 quarters of history)`,
+        `Revenue is assumed to keep growing at the latest yearly trend (${(trend * 100).toFixed(1)}%), spread evenly across quarters. Seasonal patterns and a return to the long-run average are not included`,
+        'Figures are dollar drops in revenue compared with today\'s level. They are not drops in profit, earnings per share or cash',
+        'Each quarter\'s change is drawn at random from a standard bell-curve pattern, independent of the last. Real revenue shocks tend to be bigger and to come in streaks, so these figures probably understate the true worst cases',
       ],
     };
   }
@@ -922,10 +926,10 @@ window.RISK_ENGINE = (function () {
       baseline_score: baselineScore,
       rows,
       assumptions: [
-        'Impact = change in total portfolio risk score (sum of all register risk scores, each 0-25) when a single input is shocked in isolation, all other inputs held at current levels',
-        'Shock magnitudes are fixed, illustrative ranges (e.g. ±10pts revenue growth, ±5pts margin) representing a plausible one-notch macro/operational move — not statistically derived confidence intervals',
-        'Factors are shocked one at a time and do not capture correlation between inputs — see the Multi-Factor Stress Test tab for combined shocks',
-        'Ranked by total swing (|downside delta| + |upside delta|); the top row is what the current risk score is most sensitive to',
+        'Effect = how many points the total risk score changes (the sum of all risk scores in the register, each out of 25) when one measure is changed on its own and everything else stays as it is today',
+        'The size of each change is a fixed, illustrative amount (for example 10 points of sales growth or 5 points of margin), a realistic one-step move. They are not calculated from statistics',
+        'Measures are changed one at a time, so this does not show how they affect each other. See the Combined Stress Test tab for several things going wrong together',
+        'Ranked by total swing (the bad-case change plus the good-case change, ignoring signs). The top row is what the risk score reacts to most',
       ],
     };
   }
@@ -943,10 +947,10 @@ window.RISK_ENGINE = (function () {
     const baseRevM = Number.isFinite(ratios.rev) ? ratios.rev / 1e6 : 1000;
 
     const factorScenarios = [
-      { id: 'revenue_only',      label: 'Revenue Shock Only',            rev_decline_pts: 15, margin_compression_bps: 0 },
-      { id: 'margin_only',       label: 'Margin Shock Only',             rev_decline_pts: 0,  margin_compression_bps: 300 },
+      { id: 'revenue_only',      label: 'Sales fall only',            rev_decline_pts: 15, margin_compression_bps: 0 },
+      { id: 'margin_only',       label: 'Margin squeeze only',             rev_decline_pts: 0,  margin_compression_bps: 300 },
       { id: 'combined_moderate', label: 'Combined — Moderate',           rev_decline_pts: 12, margin_compression_bps: 200 },
-      { id: 'combined_severe',   label: 'Combined — Severe (CCAR-style)', rev_decline_pts: 22, margin_compression_bps: 450 },
+      { id: 'combined_severe',   label: 'Combined — Severe (like a bank regulator\'s stress test)', rev_decline_pts: 22, margin_compression_bps: 450 },
     ];
 
     const rows = factorScenarios.map(s => {
@@ -973,10 +977,10 @@ window.RISK_ENGINE = (function () {
       rows,
       contributing_risks: contributingRisks,
       assumptions: [
-        'Combined scenarios apply a revenue decline and a gross-margin compression simultaneously, reusing the Reverse Stress Test\'s sensitivity coefficients (≈0.4pt FCF-margin decline per 1pt revenue decline; ≈0.7pt per 100bps margin compression) so results are directly comparable to that card',
-        'The four shock magnitudes are fixed illustrative levels, not derived from a formal correlation matrix between revenue and margin — this is a stylised combined-shock view, not a calibrated joint distribution',
-        `Going-concern / covenant-style trigger held at the same ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% FCF margin threshold used in the Reverse Stress Test`,
-        'Single-pass shock only — does not model second-order effects (e.g. a covenant breach triggering a credit downgrade that triggers further margin pressure)',
+        'Each combined scenario cuts sales and squeezes the profit margin at the same time. It uses the same rules of thumb as the Reverse Stress Test card (about 0.4 points less cash generated for every 1% fall in sales, and about 0.7 points less for every 1-point margin squeeze), so the two can be compared',
+        'The four scenario sizes are fixed, illustrative levels. They are not calculated from how sales and margins have actually moved together, so treat this as a simplified view, not a forecast',
+        `The going-concern warning level is the same as in the Reverse Stress Test: cash generated of ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% of sales`,
+        'Each scenario is a one-time hit. Knock-on effects are not included (for example, a broken loan condition leading to a credit downgrade, which then squeezes margins further)',
       ],
     };
   }
@@ -1017,15 +1021,15 @@ window.RISK_ENGINE = (function () {
       breach_threshold_pct: +(BREACH_FCF_MARGIN * 100).toFixed(1),
       horizon_quarters: horizonQ,
       scenarios: [
-        { id: 'base',   label: 'Base — Current Trend',            ...basePath },
-        { id: 'stress', label: 'Stress — Gradual Deterioration',  ...stressPath },
-        { id: 'severe', label: 'Severe — Sharp Deterioration',    ...severePath },
+        { id: 'base',   label: 'Base — Things carry on as they are',            ...basePath },
+        { id: 'stress', label: 'Stress — Slow decline',  ...stressPath },
+        { id: 'severe', label: 'Severe — Fast decline',    ...severePath },
       ],
       assumptions: [
-        `Starting cash of $${Math.round(cashM)}M projected forward using quarterly FCF at the current run-rate (Base) and two stepped-deterioration paths (Stress: -2pts of FCF margin per quarter for 4 quarters then flat; Severe: -4pts per quarter for 4 quarters then flat)`,
-        'Cash depletion quarter = first quarter the projected cash balance reaches zero; no revolver capacity, asset sales, or financing actions are modeled',
-        `Covenant-style breach quarter uses the same ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% FCF margin trigger as the Reverse Stress Test`,
-        'Revenue is held flat at the current quarterly run-rate for this projection — see the VaR/CVaR tab for a revenue-distribution view',
+        `Starting from $${Math.round(cashM)}M of cash, we project forward using cash generated at today\'s rate (Base) and two worsening paths (Stress: 2 points less cash generated each quarter for 4 quarters, then steady; Severe: 4 points less each quarter for 4 quarters, then steady)`,
+        'The "cash runs out" quarter is the first quarter the projected cash balance reaches zero. Credit lines, asset sales and new funding are not included',
+        `The "loan condition broken" quarter uses the same warning level as the Reverse Stress Test: cash generated of ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% of sales`,
+        'Sales are held flat at the current quarterly level for this projection. See the Revenue Downside tab for the range of possible revenue outcomes',
       ],
     };
   }
@@ -1069,17 +1073,17 @@ window.RISK_ENGINE = (function () {
       composite_score: composite,
       level,
       components: [
-        { key: 'velocity', label: 'Risk Velocity',      score: +velocityScore.toFixed(1), weight: WEIGHTS.velocity, detail: `Score-weighted average velocity across ${risks.length} register risks` },
-        { key: 'momentum', label: 'Revenue Momentum',   score: +momentumScore.toFixed(1), weight: WEIGHTS.momentum, detail: `QoQ momentum ${sentScore >= 0 ? '+' : ''}${sentScore} (${forecasts?.sentiment?.trend || 'STABLE'})` },
-        { key: 'earnings', label: 'Earnings Quality',   score: +earningsQualityScore.toFixed(1), weight: WEIGHTS.earnings, detail: `Beneish M-score ${mscore.toFixed(2)} — ${band}` },
-        { key: 'macro',    label: 'Macro Backdrop',     score: +macroScore.toFixed(1), weight: WEIGHTS.macro, detail: `${fred.filter(f => f.dir === 'CONTRACTIONARY').length} of ${fred.length} tracked FRED indicators reading contractionary` },
+        { key: 'velocity', label: 'How fast risks are moving',      score: +velocityScore.toFixed(1), weight: WEIGHTS.velocity, detail: `Average speed of change across ${risks.length} risks, giving bigger risks more weight` },
+        { key: 'momentum', label: 'Sales trend',   score: +momentumScore.toFixed(1), weight: WEIGHTS.momentum, detail: `Quarter-on-quarter trend ${sentScore >= 0 ? '+' : ''}${sentScore} (${forecasts?.sentiment?.trend || 'STABLE'})` },
+        { key: 'earnings', label: 'Reliability of reported earnings',   score: +earningsQualityScore.toFixed(1), weight: WEIGHTS.earnings, detail: `Earnings-manipulation test (Beneish M-score) ${mscore.toFixed(2)} — ${band}` },
+        { key: 'macro',    label: 'Economic backdrop',     score: +macroScore.toFixed(1), weight: WEIGHTS.macro, detail: `${fred.filter(f => f.dir === 'CONTRACTIONARY').length} of ${fred.length} tracked economic indicators (from the US Federal Reserve\'s FRED database) are pointing to a slowdown` },
       ],
       trend,
       assumptions: [
-        'Composite blends four inputs computed elsewhere in the platform: risk velocity (30%), revenue momentum (25%), Beneish earnings-quality band (25%), and macro/FRED direction (20%) — weights are illustrative, not statistically fitted',
-        'Scored 0-100 where higher = more stressed; banded GREEN < 40, AMBER 40-64, RED ≥ 65',
-        'Trend line approximates history by rescaling each register risk\'s own historical score trajectory — a directional proxy, not a recomputed historical composite',
-        'A monitoring signal, not a standalone forecast — pair with the other Scenario Analysis tabs for magnitude and impact detail',
+        'The score blends four things worked out elsewhere in the platform: how fast risks are moving (30%), sales trend (25%), reliability of reported earnings (25%) and the economic backdrop (20%). The weights are judgement calls, not statistically fitted',
+        'Scored 0-100, where higher means more stress: GREEN is under 40, AMBER is 40-64 and RED is 65 or more',
+        'The over-time line is an estimate built from each risk\'s own past scores. It shows the direction, not an exact past value of this score',
+        'This is a warning light, not a forecast. Use the other tabs on this screen to see how big the impact could be',
       ],
     };
   }
@@ -1092,15 +1096,15 @@ window.RISK_ENGINE = (function () {
     { id: 'gfc-2008', name: '2008 Global Financial Crisis', period: 'Q4 2008 – Q2 2009',
       macro_severity: 1.00,
       realized: { gdp_pts: -4.3, credit_spread_bps: 400, unemployment_pts: 5.0 },
-      parallel: 'Credit contraction and demand collapse across nearly all sectors simultaneously.' },
+      parallel: 'Lending dried up and demand collapsed in almost every industry at the same time.' },
     { id: 'covid-2020', name: '2020 COVID-19 Demand Shock', period: 'Q1 2020 – Q3 2020',
       macro_severity: 0.85,
       realized: { gdp_pts: -9.0, credit_spread_bps: 300, unemployment_pts: 11.0 },
-      parallel: 'Sudden demand/supply-chain shock followed by a sharp policy-driven recovery.' },
+      parallel: 'A sudden hit to customer demand and supply chains, followed by a sharp recovery helped by government support.' },
     { id: 'rate-2022', name: '2022 Rate-Shock & Inflation Surge', period: 'Q1 2022 – Q4 2022',
       macro_severity: 0.55,
       realized: { gdp_pts: -0.6, credit_spread_bps: 150, unemployment_pts: 0.5, fed_funds_pts: 4.25 },
-      parallel: 'Rapid rate repricing compresses valuations and raises financing costs without a demand collapse.' },
+      parallel: 'Interest rates rose fast, which cut asset values and made borrowing more expensive, without a collapse in customer demand.' },
   ];
 
   // ── Build Historical Analogs ─────────────────────────────────
@@ -1121,10 +1125,10 @@ window.RISK_ENGINE = (function () {
         revenue_at_risk_m: revenueAtRiskM,
         realized_deltas: h.realized,
         parallel: h.parallel,
-        sensitivity_basis: `${industry} avg |correlation| ${avgAbsCorr.toFixed(2)} across ${fredRows.length} tracked FRED series`,
-        probability: h.macro_severity >= 0.9 ? 'LOW · historically rare'
-                   : h.macro_severity >= 0.65 ? 'LOW-MEDIUM · has recurred'
-                   : 'MEDIUM · cyclical',
+        sensitivity_basis: `How closely ${industry} results have followed the economy: ${avgAbsCorr.toFixed(2)} on a 0 to 1 scale, averaged across ${fredRows.length} tracked economic indicators`,
+        probability: h.macro_severity >= 0.9 ? 'LOW · rare in history'
+                   : h.macro_severity >= 0.65 ? 'LOW-MEDIUM · has happened more than once'
+                   : 'MEDIUM · comes and goes with the economic cycle',
       };
     });
   }
@@ -1151,56 +1155,56 @@ window.RISK_ENGINE = (function () {
     return {
       id: 'ai-governance',
       kind: 'AI GOVERNANCE',
-      name: 'Ungoverned AI-agent tool access — cascading governance failure',
+      name: 'AI assistants given unchecked access to company systems',
       risk_id: anchor.id, risk_name: anchor.name,
       starting_rag: 'G', starting_score: gsStart,
       ending_rag: 'R', ending_score: gsEnd,
       peak_impact_m: imp90,
       revenue_impact_pct: -12,
       probability: 'MEDIUM · rising with agent adoption',
-      headline: `Unreviewed AI-agent tool calls escalate past ${anchorName} (score ${anchor.score}/25) into unauthorised production actions`,
-      description: 'An AI agent (internal copilot, MCP-connected tool, or third-party integration) is granted broad tool access without governance holds. A sensitive or destructive tool call executes without human review, and by the time telemetry surfaces the pattern, multiple systems have already been touched.',
+      headline: `AI actions that nobody reviews could push ${anchorName} (now ${anchor.score} out of 25) into changes nobody approved on live systems`,
+      description: 'An AI assistant (an in-house helper, a connected tool or a third-party add-on) is given wide access to company systems with no human checkpoint. It carries out a sensitive or damaging action without anyone reviewing it, and by the time monitoring spots the pattern, several systems have already been changed.',
       catalysts: [
-        'Agent or MCP integration is granted a new tool scope without a governance hold configured',
-        'Prompt injection or over-broad instructions cause the agent to invoke a sensitive/destructive tool',
-        'Bypass-keyword or suppression pattern (e.g. skip-ci, force, override) appears in agent-issued calls',
-        'Governance hold queue backlog grows faster than human reviewers can clear it, and timeouts start auto-forwarding calls',
+        'An AI assistant or connected tool is given new access without a human-approval checkpoint set up',
+        'Tricked or overly broad instructions cause the AI assistant to use a sensitive or damaging tool',
+        'Commands that skip safety checks (such as "skip-ci", "force" or "override") start appearing in what the AI assistant does',
+        'The queue of actions waiting for human approval grows faster than reviewers can clear it, and actions start going through automatically when the wait times out',
       ],
       impacts_at_max: [
-        `Revenue/remediation exposure at T+90: ~$${imp90}M — incident response, customer notification, and control remediation costs`,
-        `${anchorName} score amplifies from ${anchor.score}/25 to ~${Math.min(25, anchor.score + 7).toFixed(1)}/25`,
-        'Regulatory/customer disclosure obligations triggered if the unauthorised action touched customer or financial data',
-        'Board and audit committee briefing required; AI governance program credibility questioned',
+        `By day 90 about $${imp90}M is at risk: the cost of dealing with the incident, telling customers and fixing the controls`,
+        `${anchorName} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25`,
+        'The company may have to tell regulators and customers if the unapproved action touched customer or financial data',
+        'The board and audit committee must be briefed, and trust in the company\'s AI oversight is damaged',
       ],
       early_warnings: [
-        'Sensitive-tool call rate crosses baseline by >2x week-over-week (per Dendrai UBO™ Governance Brain telemetry)',
-        'Pending governance-hold queue depth exceeds reviewer throughput for >48 hours',
-        'Repeated bypass-keyword flags from the same agent/session without escalation',
-        'New MCP server or agent integration goes live without a documented governance-tier assignment',
+        'Sensitive actions by AI assistants run at more than double the normal rate, week on week (according to Dendrai UBO™ Governance Brain monitoring)',
+        'The queue of actions waiting for approval is longer than reviewers can clear for more than 48 hours',
+        'The same AI assistant keeps triggering safety-check-skipping warnings and nobody escalates it',
+        'A new connected tool or AI assistant goes live without being assigned an oversight level',
       ],
       mitigations: [
-        'Enforce pre-execution holds on all sensitive/destructive tools by default, not opt-in',
-        'Set a maximum hold-queue SLA with automatic escalation rather than silent timeout-forwarding',
-        'Require governance-tier classification before any new MCP server or agent integration is enabled',
-        'Run a quarterly tabletop exercise simulating an unauthorised agent tool-call cascade',
+        'Require human approval before any sensitive or damaging action runs, as the default rather than an option',
+        'Set a maximum wait time for approvals, and escalate to a manager when it is passed instead of letting actions go through silently',
+        'Require every new connected tool or AI assistant to be given an oversight level before it is switched on',
+        'Run a practice exercise every quarter, talking through what would happen if an AI assistant took unapproved actions',
       ],
       timeline: [
-        { t: 'T+0', label: 'Unreviewed access granted', score: gsStart, rag: ragAt(gsStart), likelihood: 0.08, impact_$m: 0,
-          impact: 'New agent/tool scope enabled without governance-tier review',
-          signals: [`Score ${gsStart}/25`, 'No hold configured for new tool scope'],
-          action: 'Assign governance owner; classify tool scope before go-live' },
-        { t: 'T+30', label: 'Anomalous call pattern', score: gs30, rag: ragAt(gs30), likelihood: 0.15, impact_$m: imp30,
-          impact: `First bypass/sensitive-tool flag fires; exposure reaches $${imp30}M if unactioned`,
-          signals: ['Bypass-keyword flag observed', 'Sensitive-tool call rate elevated'],
-          action: 'Governance hold triggered; incident triage opened' },
-        { t: 'T+60', label: 'Hold backlog builds', score: gs60, rag: ragAt(gs60), likelihood: 0.20, impact_$m: imp60,
-          impact: `Reviewer backlog exceeds SLA; timeout auto-forwarding begins; $${imp60}M at risk`,
-          signals: ['Hold queue depth > reviewer throughput', 'Repeated flags from same session'],
-          action: 'Escalate to security/audit leadership; freeze new tool scopes pending review' },
-        { t: 'T+90', label: 'Unauthorised action executed', score: gsEnd, rag: ragAt(gsEnd), likelihood: 0.25, impact_$m: imp90,
-          impact: `Unauthorised production action confirmed; $${imp90}M exposure; disclosure assessment required`,
-          signals: ['Confirmed unauthorised write/delete action', 'Customer or financial data potentially touched'],
-          action: 'Activate incident response; assess disclosure obligations; board briefing' },
+        { t: 'T+0', label: 'Access given without review', score: gsStart, rag: ragAt(gsStart), likelihood: 0.08, impact_$m: 0,
+          impact: 'An AI assistant is given new access without an oversight review',
+          signals: [`Score ${gsStart} out of 25`, 'No approval checkpoint set up for the new access'],
+          action: 'Name an owner and decide the oversight level before the access goes live' },
+        { t: 'T+30', label: 'Unusual activity', score: gs30, rag: ragAt(gs30), likelihood: 0.15, impact_$m: imp30,
+          impact: `The first warning about a safety-check bypass or sensitive action appears; about $${imp30}M is at risk if nobody acts`,
+          signals: ['A warning about a skipped safety check', 'More sensitive actions than normal'],
+          action: 'Put a human approval step in place and open an incident review' },
+        { t: 'T+60', label: 'Approval queue backs up', score: gs60, rag: ragAt(gs60), likelihood: 0.20, impact_$m: imp60,
+          impact: `Reviewers fall behind, actions start going through automatically when the wait times out, and $${imp60}M is at risk`,
+          signals: ['More waiting for approval than reviewers can handle', 'Repeated warnings from the same AI assistant'],
+          action: 'Tell security and audit leaders, and stop giving new access until it is reviewed' },
+        { t: 'T+90', label: 'Unapproved action carried out', score: gsEnd, rag: ragAt(gsEnd), likelihood: 0.25, impact_$m: imp90,
+          impact: `An unapproved change to live systems is confirmed; $${imp90}M is at risk and the company must decide whether it has to tell regulators or customers`,
+          signals: ['Confirmed unapproved change or deletion', 'Customer or financial data may have been affected'],
+          action: 'Start the incident plan, decide what must be disclosed and brief the board' },
       ],
     };
   }

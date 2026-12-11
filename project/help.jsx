@@ -27,10 +27,10 @@ const WORKFLOW_STAGES = [
   },
   {
     id: "scenario", label: "Scenario Intelligence", icon: "alert",
-    desc: "Stress-test the risk picture — grey-swan escalation cascades and a quantitative what-if sandbox for custom macro shocks.",
+    desc: "Test how the risk picture holds up under pressure — unlikely but believable “grey swan” events followed over 90 days, plus a what-if sandbox for economic shocks.",
     items: [
       { screen: "scenarios", label: "Grey Swan Scenarios", desc: "Beyond Bear/Base/Bull — models the foreseeable low-probability cascade where one contained risk escalates across a quarter, plus reverse-stress breakpoints and historical analogs." },
-      { screen: "scenarioanalysis", label: "Scenario Sandbox", desc: "Quantitative what-if lab — apply custom macro shocks and watch risk scores and audit priorities re-solve in real time." },
+      { screen: "scenarioanalysis", label: "Scenario Sandbox", desc: "What-if lab — try different economic shocks and see how risk scores and audit priorities change." },
     ],
   },
   {

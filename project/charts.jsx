@@ -898,7 +898,21 @@ function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = 
     const median = sorted.length % 2 === 1
       ? sorted[mid].m
       : (sorted[mid - 1].m + sorted[mid].m) / 2;
-    peerStats = { sorted, rank, total: combined.length, median };
+    // Rank and median use every peer; only the DISPLAYED set is trimmed to 5:
+    // the lowest and highest M-scores, plus the 3 remaining peers closest to
+    // this company, so the reader sees the range and the nearest comparisons.
+    const MAX_SHOWN = 5;
+    let shown = sorted;
+    if (sorted.length > MAX_SHOWN) {
+      const picked = new Set([0, sorted.length - 1]);
+      sorted.map((p, i) => ({ i, d: Math.abs(p.m - m) }))
+        .filter(x => !picked.has(x.i))
+        .sort((a, b) => a.d - b.d || a.i - b.i)
+        .slice(0, MAX_SHOWN - picked.size)
+        .forEach(x => picked.add(x.i));
+      shown = sorted.filter((_, i) => picked.has(i));
+    }
+    peerStats = { sorted: shown, rank, total: combined.length, median, shownCount: shown.length };
   }
 
   // Semicircular gauge geometry — angles in the standard math convention
@@ -984,7 +998,7 @@ function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = 
         <span className="rag-chip" style={{background: `color-mix(in oklch, ${bandColor} 14%, transparent)`, color: bandInk}}>{band}</span>
         {peerStats && (
           <span style={{fontSize: 10.5, color: "var(--ink-3)"}}>
-            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)}
+            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""}{peerStats.shownCount < peerStats.total - 1 ? ` (showing ${peerStats.shownCount}: lowest, highest and 3 closest)` : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)}
           </span>
         )}
       </div>

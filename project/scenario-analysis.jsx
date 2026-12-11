@@ -15,11 +15,11 @@ import {
 } from 'recharts';
 
 const SCEN_TABS = [
-  { id: "var",         l: "VaR / CVaR" },
-  { id: "sensitivity", l: "Sensitivity / Tornado" },
-  { id: "stress",      l: "Multi-Factor Stress Test" },
-  { id: "liquidity",   l: "Liquidity / Covenant Runway" },
-  { id: "ewi",         l: "Early-Warning Indicator" },
+  { id: "var",         l: "Revenue Downside" },
+  { id: "sensitivity", l: "What Moves the Score" },
+  { id: "stress",      l: "Combined Stress Test" },
+  { id: "liquidity",   l: "Cash Runway" },
+  { id: "ewi",         l: "Early-Warning Score" },
 ];
 
 function saFmtM(v) {
@@ -43,78 +43,78 @@ function SaTooltip({ active, payload, label, formatter }) {
   );
 }
 
-// ── Plain-English metric guides — meaning / impact / next steps per tab ────
+// ── Plain-English guides — what each number means, why it matters, what to do ────
 // Static reference content (not derived from `data`), shown between the
-// chart and the ASSUMPTIONS & METHODOLOGY block: chart → what it means →
-// how it's computed.
+// chart and the "How these numbers are worked out" block. Written for readers
+// with no finance or statistics background.
 
 const _VAR_GUIDE = [
-  { metric: "VaR 95%", meaning: "The revenue decline you should expect not to exceed in 95% of simulated outcomes — there's roughly a 1-in-20 chance the actual decline is worse than this.",
-    impact: "Sizes the \"reasonably possible\" downside for budgeting and covenant stress testing.",
-    action: "Compare against the cash starting position on the Liquidity tab — if VaR 95 regularly exceeds available cash headroom, that's a structural liquidity gap, not just a tail-risk curiosity." },
-  { metric: "CVaR 95% (Expected Shortfall)", meaning: "The average decline across just the worst 5% of simulated outcomes — \"if things do go bad, how bad on average.\"",
-    impact: "CVaR is always worse than VaR at the same confidence level; the size of the gap between them shows how severe the tail is, not just how likely.",
-    action: "A CVaR far worse than VaR means the downside is fat-tailed — prioritize downside protection (hedging, diversification, covenant headroom) over routine monitoring." },
-  { metric: "VaR 99% / CVaR 99%", meaning: "The same two measures at the more extreme 1-in-100 tail — the truly rare, severe scenarios.",
-    impact: "Relevant for board-level risk appetite and going-concern discussions, not day-to-day forecasting.",
-    action: "Feed into enterprise risk appetite statements and severe-scenario contingency planning rather than quarterly management reporting." },
-  { metric: "Prob. Decline", meaning: "The share of all simulated paths that end below today's revenue — how likely any decline is, independent of how severe.",
-    impact: "A high probability of decline even with a modest VaR points to a structurally weak growth outlook, not just tail risk.",
-    action: "If this is elevated (well above ~30-40%), revisit the underlying growth assumptions feeding the forecast, not just the tail-risk hedges." },
+  { metric: "Likely worst-case revenue drop (\"VaR 95%\")", meaning: "We ran 2,000 possible futures for revenue. In 19 out of 20 of them, revenue falls by less than this amount. In the 20th it falls by more.",
+    impact: "Gives a sensible \"bad but not freak\" downside to use when budgeting or checking whether loan conditions could be broken.",
+    action: "Compare this with the cash the company has on hand (see the Cash Runway tab). If this drop is regularly bigger than the cash cushion, the company has a structural cash problem, not just a bad-luck risk." },
+  { metric: "Average drop in the worst 5% of cases (\"CVaR 95%\")", meaning: "Take only the worst 1 in 20 futures and average them. It answers: \"if things do go badly, how bad is it on average?\"",
+    impact: "This is always worse than the figure above. The bigger the gap between the two, the nastier the worst cases are, not just the more likely.",
+    action: "If this is far worse than the likely worst-case, put effort into protection (hedging, spreading sales across more customers, keeping loan headroom) rather than routine monitoring." },
+  { metric: "Rare-event versions (\"99%\")", meaning: "The same two measures, but for the worst 1 in 100 futures: the truly rare, severe cases.",
+    impact: "Most useful for board conversations about how much risk the company is willing to carry, and whether it could survive a severe year.",
+    action: "Use these for contingency plans and risk-appetite statements, not for everyday quarterly reporting." },
+  { metric: "Chance of any decline", meaning: "The share of the 2,000 futures where revenue ends up lower than it is today, however small the drop.",
+    impact: "A high chance of decline, even when the worst-case drop looks modest, points to weak underlying growth, not just a risk of a rare shock.",
+    action: "If this is well above about 30-40%, revisit the growth assumptions behind the forecast, not just the protections against bad outcomes." },
 ];
 
 const _SENS_GUIDE = [
-  { metric: "Baseline portfolio score", meaning: "The current total risk score across the whole register — the starting point every shock in this tab is measured against.",
-    impact: "Doesn't change per row; it's the anchor for every Δ Score in the table.",
-    action: "Track this number across pipeline reruns over time — the tornado only shows sensitivity around this point, not whether the point itself is improving or worsening." },
-  { metric: "Downside / Upside shock (Δ Score)", meaning: "How much the total risk score would move if one financial ratio alone moved unfavorably or favorably by a fixed amount, holding everything else constant.",
-    impact: "Factors with a large downside delta are where the portfolio is most fragile — a small realistic move in that one ratio meaningfully worsens overall risk.",
-    action: "Prioritize monitoring and controls on the top 1-2 factors by delta size — these are the highest-leverage risk drivers, not necessarily the highest-scored individual risks today." },
-  { metric: "Swing", meaning: "The combined sensitivity range for a factor (|downside| + |upside|) — one number ranking how much that factor matters overall, in either direction.",
-    impact: "Determines the tornado chart's ordering; the factor at the top is the single most consequential input to the risk score.",
-    action: "Concentrate scenario-planning effort on the highest-swing factors; factors with near-zero swing are safe to deprioritize." },
+  { metric: "Starting risk score", meaning: "The total risk score across the whole register today. Every \"what if\" on this tab is measured against it.",
+    impact: "It doesn't change from row to row. It is the fixed starting point for every change shown.",
+    action: "Watch this number over time as loops are re-run. This tab shows what the score is sensitive to, not whether the score itself is getting better or worse." },
+  { metric: "Bad-case and good-case change (\"Δ Score\")", meaning: "How many points the total risk score would go up or down if one business measure (for example revenue growth) got worse, or better, by a set amount while everything else stayed the same.",
+    impact: "Measures with a large bad-case change are where the company is most fragile: a small, realistic move in that one thing noticeably raises overall risk.",
+    action: "Focus monitoring and controls on the top one or two measures. They have the biggest effect on the score, even if they aren't the highest-scored individual risks today." },
+  { metric: "Total swing", meaning: "The bad-case change and the good-case change added together, ignoring signs. It gives one number for how much that measure matters in either direction.",
+    impact: "It decides the order of the chart. The measure at the top has the biggest effect on the risk score.",
+    action: "Spend planning effort on the measures with the biggest swing. Measures with almost no swing can safely be given less attention." },
 ];
 
 const _STRESS_GUIDE = [
-  { metric: "Rev. Decline / Margin Compression", meaning: "The combined revenue and margin shocks assumed for that named scenario (Base/Stress/Severe) — inputs, not outputs, describing how bad the scenario is.",
-    impact: "Defines what \"stress\" and \"severe\" concretely mean for this company's numbers.",
-    action: "Sanity-check these shock sizes against real historical downturns for the industry (e.g. 2008, 2020) to confirm the scenarios are realistically calibrated, not arbitrary." },
-  { metric: "Revenue at Risk", meaning: "The dollar amount of revenue exposed under that scenario.",
-    impact: "Translates an abstract percentage shock into a concrete figure finance and the board can act on.",
-    action: "Compare against the planning/performance materiality thresholds on SOX Scope to judge whether this scenario alone would be a reportable, audit-relevant event." },
-  { metric: "Stressed FCF Margin / Headroom", meaning: "The free-cash-flow margin after the shock, and how much room remains before the going-concern trigger.",
-    impact: "Headroom is the single most important number on this tab — the buffer between \"stressed but survivable\" and \"breach.\"",
-    action: "For any scenario with headroom under roughly 2-3 points, treat it as an active watch item and model management levers (cost cuts, capex deferral, financing) that could restore headroom before it becomes plausible." },
-  { metric: "Status (BREACH / OK)", meaning: "Whether the stressed FCF margin falls below the going-concern trigger threshold.",
-    impact: "A BREACH is a binary, board-relevant flag — it means this scenario, if realized, would raise going-concern questions from auditors.",
-    action: "Route any BREACH scenario directly into the Risk Register as a tracked risk with an owner and mitigation plan, rather than leaving it in this table." },
-  { metric: "Top contributing risks", meaning: "The highest-scored register risks most associated with this scenario's underlying theme.",
-    impact: "Connects the abstract stress number back to concrete, already-tracked risks.",
-    action: "Cross-check these risk IDs in the Risks & Controls Register to confirm mitigations are weighted toward the scenario most likely to actually occur." },
+  { metric: "Revenue drop and profit-margin squeeze", meaning: "How bad each test scenario is: how far sales fall and how much the profit margin shrinks. These are the assumptions we put in, not results.",
+    impact: "Shows what \"stress\" and \"severe\" actually mean in numbers for this company.",
+    action: "Check these against real downturns in the industry (for example 2008 or 2020) to make sure the scenarios are realistic and not arbitrary." },
+  { metric: "Revenue at risk", meaning: "The dollar amount of sales that would be lost in that scenario.",
+    impact: "Turns a percentage into a dollar figure that finance teams and the board can act on.",
+    action: "Compare it with the materiality limits on the SOX Scope screen to judge whether this scenario alone would be a significant event for the auditors." },
+  { metric: "Cash left after the shock and safety margin (\"headroom\")", meaning: "How much cash the business still generates, as a percentage of sales, after the shock, and how many points it can fall before the going-concern warning level (the point where auditors would question whether the business can keep operating).",
+    impact: "The safety margin is the most important number on this tab. It is the gap between \"hurt but fine\" and \"in serious trouble\".",
+    action: "If a scenario leaves less than about 2-3 points of margin, treat it as an active watch item. Plan what management could do (cut costs, delay spending, raise funds) before it becomes likely." },
+  { metric: "Status (BREACH / OK)", meaning: "BREACH means the scenario pushes cash generation below the going-concern warning level. OK means it stays above.",
+    impact: "A BREACH is a clear yes-or-no flag for the board: if this scenario happened, auditors would ask whether the company can keep operating.",
+    action: "Add any BREACH scenario to the Risk Register as a tracked risk with an owner and a plan, instead of leaving it only in this table." },
+  { metric: "Top contributing risks", meaning: "The highest-scoring risks in the register that are most closely tied to this kind of scenario.",
+    impact: "Links the stress numbers back to specific risks the company is already tracking.",
+    action: "Look these risks up in the Risks & Controls Register and check that the fixes are aimed at the scenario most likely to happen." },
 ];
 
 const _LIQ_GUIDE = [
-  { metric: "Per-scenario runway (Q# or \"Clear\")", meaning: "The quarter in which cash would run out or a covenant would be breached under that FCF-margin path — or \"Clear\" if neither happens within the horizon.",
-    impact: "A hard, dated exposure rather than a soft risk score — \"Q3\" means a real cash or covenant event by that quarter if the scenario plays out.",
-    action: "For any scenario showing a specific quarter, treasury should have a financing or refinancing conversation in motion well before that quarter arrives, not after." },
-  { metric: "Covenant breach vs. cash depletion (\"*\")", meaning: "The asterisk marks a covenant threshold breach (a contractual trigger with lenders) as distinct from actually running out of cash — different severities.",
-    impact: "A covenant breach is typically a technical default that's renegotiable; cash depletion is an operational crisis with no ability to pay obligations.",
-    action: "For covenant-breach scenarios, engage lenders proactively for a waiver or amendment before breach; for cash-depletion scenarios, prioritize immediate liquidity actions — credit facility draw, asset sales, or a capital raise." },
-  { metric: "Starting cash / base FCF margin", meaning: "The actual cash position and current FCF margin the projections start from.",
-    impact: "Sanity-checks whether the runway numbers are proportionate — a thin starting cash balance makes even a mild stress scenario dangerous.",
-    action: "If starting cash looks thin relative to the burn rate in the Stress/Severe paths, build cash reserves now, during the current benign period, rather than waiting for a downturn to start." },
+  { metric: "Quarter cash runs out (\"Q#\" or \"Clear\")", meaning: "The quarter in which the company would run out of cash, or break a loan condition, if cash generation follows that path. \"Clear\" means neither happens in the next two years.",
+    impact: "A firm date rather than a vague risk score. \"Q3\" means a real cash or loan problem by the third quarter if the scenario plays out.",
+    action: "For any scenario that shows a quarter, the finance team should already be talking to lenders about new or extended funding well before that quarter, not after." },
+  { metric: "Loan condition broken vs. cash gone (\"*\")", meaning: "An asterisk means a loan condition would be broken, which is a contractual trigger with lenders. It is not the same as actually running out of cash.",
+    impact: "Breaking a loan condition is usually a technical default that lenders will often renegotiate. Running out of cash means the company cannot pay its bills.",
+    action: "If a loan condition is at risk, ask lenders for a waiver or change before it is broken. If cash would run out, act straight away: draw on credit lines, sell assets or raise capital." },
+  { metric: "Starting cash and current cash generation", meaning: "The cash the company has today and how much cash it currently generates as a percentage of sales. Every projection starts from these two numbers.",
+    impact: "A quick reality check. A small cash balance makes even a mild downturn dangerous.",
+    action: "If starting cash looks small next to the cash burned in the Stress and Severe paths, build up reserves now while conditions are calm, not during a downturn." },
 ];
 
 const _EWI_GUIDE = [
-  { metric: "Composite Score / Level", meaning: "A single blended 0-100 score combining risk velocity, revenue momentum, earnings quality, and macro backdrop into one early-warning read, banded into GREEN / AMBER / RED.",
-    impact: "The \"check this first\" number — RED means several independent signals are flashing at once, which is a materially different situation than any single bad metric in isolation.",
-    action: "Treat a move from GREEN/AMBER into RED as a trigger for an off-cycle risk review — don't wait for the next scheduled pipeline run, since it signals the underlying picture has changed, not just one input." },
-  { metric: "Historical Trend", meaning: "How the composite score has moved over recent periods, with reference lines at the AMBER (40) and RED (65) thresholds.",
-    impact: "A steadily rising trend is itself a warning even while still technically GREEN — trajectory matters as much as the current level.",
-    action: "If the trend is climbing within GREEN, investigate which component is driving the climb now, rather than waiting for a threshold crossing to act." },
-  { metric: "Component Breakdown", meaning: "The four weighted inputs behind the composite score — Risk Velocity (30%), Revenue Momentum (25%), Earnings Quality (25%), Macro Backdrop (20%) — each with its own 0-100 sub-score.",
-    impact: "Identifies which underlying driver is responsible for the overall read; two companies can land on the same composite score for very different reasons.",
-    action: "Focus the next risk review on whichever component scores highest individually — that's the actual root cause, and mitigations should target it specifically rather than treating the composite as one monolithic problem." },
+  { metric: "Overall warning score and level", meaning: "One score from 0 to 100 that blends how fast risks are moving, how sales are trending, how reliable the reported earnings look, and the economic backdrop. It is shown as GREEN (calm), AMBER (watch) or RED (act).",
+    impact: "The \"look at this first\" number. RED means several separate warning signs are showing at once, which is more serious than any one bad figure on its own.",
+    action: "Treat a move from GREEN or AMBER into RED as a reason to hold an extra risk review straight away. Don't wait for the next scheduled loop, because the whole picture has changed." },
+  { metric: "Score over time", meaning: "How the overall score has moved recently, with lines at the AMBER level (40) and the RED level (65).",
+    impact: "A score that keeps climbing is a warning in itself, even while it is still GREEN. Direction matters as much as the current level.",
+    action: "If it is rising within GREEN, find out which of the four parts is pushing it up now, rather than waiting for it to cross a line." },
+  { metric: "What makes up the score", meaning: "Four parts, each scored 0-100 and weighted: how fast risks are moving (30%), sales trend (25%), reliability of reported earnings (25%) and the economic backdrop (20%).",
+    impact: "Shows which part is driving the overall result. Two companies can have the same score for very different reasons.",
+    action: "Focus the next review on the highest-scoring part. That is the real cause, so fixes should target it instead of treating the overall score as one big problem." },
 ];
 
 function MetricGuide({ items }) {
@@ -148,7 +148,7 @@ function AssumptionsBlock({ items }) {
   if (!items?.length) return null;
   return (
     <div style={{ marginTop: 18, padding: "12px 14px", background: "var(--surface-2, var(--surface))", borderRadius: 8, border: "1px solid var(--line)" }}>
-      <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 8 }}>ASSUMPTIONS &amp; METHODOLOGY</div>
+      <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 8 }}>HOW THESE NUMBERS ARE WORKED OUT</div>
       <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
         {items.map((a, i) => <li key={i} style={{ fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.55 }}>{a}</li>)}
       </ul>
@@ -183,21 +183,21 @@ function TabHead({ kicker, title, sub }) {
 // ── Tab 1: VaR / CVaR ──────────────────────────────────────────────────────
 
 function VarCvarTab({ data }) {
-  if (!data) return <Empty>Run the pipeline to generate the revenue distribution.</Empty>;
+  if (!data) return <Empty>Run the risk loop to see the range of possible revenue outcomes.</Empty>;
   const chartData = data.histogram.map(b => ({ x: b.mid, count: b.count }));
   const tailCutoff = data.base_revenue_m - data.var_95_m;
 
   return (
     <TabCard>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginBottom: 4 }}>
-        <TabHead kicker="Tail Risk" title={`Revenue Value-at-Risk · ${data.horizon_quarters}Q horizon`}
-          sub={`${data.n_sims.toLocaleString()} simulated paths from a base of ${saFmtM(data.base_revenue_m)} · ${data.volatility_pct}% quarterly volatility`} />
+        <TabHead kicker="Revenue downside" title={`How much revenue could we lose over the next ${data.horizon_quarters} quarters?`}
+          sub={`${data.n_sims.toLocaleString()} possible futures, starting from revenue of ${saFmtM(data.base_revenue_m)} · revenue typically moves about ${data.volatility_pct}% from one quarter to the next`} />
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
-          <StatTile label="VaR 95%" value={saFmtM(data.var_95_m)} color="var(--amber-ink)" sub="5% worst-case decline" />
-          <StatTile label="CVaR 95%" value={saFmtM(data.cvar_95_m)} color="var(--red-ink)" sub="avg. of worst 5%" />
-          <StatTile label="VaR 99%" value={saFmtM(data.var_99_m)} color="var(--amber-ink)" />
-          <StatTile label="CVaR 99%" value={saFmtM(data.cvar_99_m)} color="var(--red-ink)" />
-          <StatTile label="Prob. Decline" value={`${Math.round(data.prob_decline * 100)}%`} />
+          <StatTile label="Likely worst drop" value={saFmtM(data.var_95_m)} color="var(--amber-ink)" sub="beaten only 1 time in 20" />
+          <StatTile label="Avg. drop if bad" value={saFmtM(data.cvar_95_m)} color="var(--red-ink)" sub="average of worst 1 in 20" />
+          <StatTile label="Rare worst drop" value={saFmtM(data.var_99_m)} color="var(--amber-ink)" />
+          <StatTile label="Avg. drop if rare" value={saFmtM(data.cvar_99_m)} color="var(--red-ink)" />
+          <StatTile label="Chance of a decline" value={`${Math.round(data.prob_decline * 100)}%`} />
         </div>
       </div>
       <ResponsiveContainer width="100%" height={230}>
@@ -205,7 +205,7 @@ function VarCvarTab({ data }) {
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} vertical={false} />
           <XAxis dataKey="x" tickFormatter={saFmtM} tick={{ fontSize: 9, fill: 'var(--ink-3)', fontFamily: 'Geist Mono, monospace' }} tickLine={false} axisLine={{ stroke: 'var(--line)' }} />
           <YAxis tick={{ fontSize: 9, fill: 'var(--ink-3)', fontFamily: 'Geist Mono, monospace' }} tickLine={false} axisLine={false} width={30} />
-          <Tooltip content={<SaTooltip formatter={v => `${v} of ${data.n_sims} sims`} />} cursor={{ fill: 'var(--surface-2)' }} />
+          <Tooltip content={<SaTooltip formatter={v => `${v} of ${data.n_sims} possible futures`} />} cursor={{ fill: 'var(--surface-2)' }} />
           <Bar dataKey="count" radius={[3, 3, 0, 0]} isAnimationActive={true}>
             {chartData.map((d, i) => (
               <Cell key={i} fill={d.x <= tailCutoff ? "var(--red)" : "var(--acc)"} fillOpacity={0.75} />
@@ -214,8 +214,8 @@ function VarCvarTab({ data }) {
         </BarChart>
       </ResponsiveContainer>
       <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 10.5, color: "var(--ink-3)" }}>
-        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--red)", marginRight: 5, opacity: 0.75 }} />Worst 5% of outcomes (VaR 95 tail)</span>
-        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--acc)", marginRight: 5, opacity: 0.75 }} />Simulated outcome distribution</span>
+        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--red)", marginRight: 5, opacity: 0.75 }} />Worst 1 in 20 futures</span>
+        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--acc)", marginRight: 5, opacity: 0.75 }} />All other possible futures</span>
       </div>
       <MetricGuide items={_VAR_GUIDE} />
       <AssumptionsBlock items={data.assumptions} />
@@ -226,14 +226,14 @@ function VarCvarTab({ data }) {
 // ── Tab 2: Sensitivity / Tornado ───────────────────────────────────────────
 
 function SensitivityTab({ data }) {
-  if (!data) return <Empty>Run the pipeline to generate sensitivity data.</Empty>;
+  if (!data) return <Empty>Run the risk loop to see what moves the risk score.</Empty>;
   const chartData = [...data.rows].reverse();
   const maxAbs = Math.max(1, ...data.rows.map(r => Math.max(Math.abs(r.down_delta), Math.abs(r.up_delta))));
 
   return (
     <TabCard>
-      <TabHead kicker="Assumption Sensitivity" title="Portfolio Risk Score Tornado"
-        sub={<>Baseline portfolio score: <b style={{ color: "var(--ink)" }}>{data.baseline_score}</b> · each factor shocked independently, others held constant</>} />
+      <TabHead kicker="What moves the score" title="Which business measures matter most for overall risk?"
+        sub={<>Risk score today: <b style={{ color: "var(--ink)" }}>{data.baseline_score}</b> · each measure is changed on its own while the rest stay the same</>} />
       <ResponsiveContainer width="100%" height={Math.max(220, chartData.length * 44)}>
         <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 28, bottom: 4, left: 4 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} horizontal={false} />
@@ -241,21 +241,21 @@ function SensitivityTab({ data }) {
           <YAxis type="category" dataKey="label" width={150} tick={{ fontSize: 10.5, fill: 'var(--ink-2)' }} tickLine={false} axisLine={false} />
           <Tooltip content={<SaTooltip formatter={v => `${v >= 0 ? '+' : ''}${v} pts`} />} cursor={{ fill: 'var(--surface-2)' }} />
           <ReferenceLine x={0} stroke="var(--ink-3)" />
-          <Bar dataKey="down_delta" name="Downside shock" radius={[3, 0, 0, 3]}>
+          <Bar dataKey="down_delta" name="If it gets worse" radius={[3, 0, 0, 3]}>
             {chartData.map((d, i) => <Cell key={i} fill="var(--red)" fillOpacity={0.7} />)}
           </Bar>
-          <Bar dataKey="up_delta" name="Upside shock" radius={[0, 3, 3, 0]}>
+          <Bar dataKey="up_delta" name="If it gets better" radius={[0, 3, 3, 0]}>
             {chartData.map((d, i) => <Cell key={i} fill="var(--green)" fillOpacity={0.7} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
       <div style={{ display: "flex", gap: 16, marginTop: 10, fontSize: 10.5, color: "var(--ink-3)" }}>
-        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--red)", marginRight: 5, opacity: 0.7 }} />Downside shock impact (shock size per factor in table below)</span>
-        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--green)", marginRight: 5, opacity: 0.7 }} />Upside shock impact</span>
+        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--red)", marginRight: 5, opacity: 0.7 }} />Effect if it gets worse (size of change per measure in the table below)</span>
+        <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--green)", marginRight: 5, opacity: 0.7 }} />Effect if it gets better</span>
       </div>
       <div style={{ overflowX: "auto", marginTop: 12 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-          <thead><tr>{["Factor", "Downside Shock", "Δ Score", "Upside Shock", "Δ Score", "Swing"].map(h => (
+          <thead><tr>{["Measure", "If it gets worse", "Score change", "If it gets better", "Score change", "Total swing"].map(h => (
             <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-4)", fontWeight: 400, fontSize: 9.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
           ))}</tr></thead>
           <tbody>
@@ -281,13 +281,13 @@ function SensitivityTab({ data }) {
 // ── Tab 3: Multi-Factor Stress Test ────────────────────────────────────────
 
 function MultiFactorStressTab({ data }) {
-  if (!data) return <Empty>Run the pipeline to generate stress test data.</Empty>;
+  if (!data) return <Empty>Run the risk loop to see the combined stress test.</Empty>;
   const chartData = data.rows.map(r => ({ label: r.label, fcf_margin: r.stressed_fcf_margin_pct, breach: r.breaches_going_concern }));
 
   return (
     <TabCard>
-      <TabHead kicker="Combined Shock Scenarios" title="Multi-Factor Stress Test"
-        sub={`Base FCF margin ${data.base_fcf_margin_pct}% · going-concern trigger at ${data.breach_threshold_pct}%`} />
+      <TabHead kicker="Combined stress test" title="What if sales fall and margins shrink at the same time?"
+        sub={`Cash generated today: ${data.base_fcf_margin_pct}% of sales · going-concern warning level: ${data.breach_threshold_pct}% (below this, auditors would question whether the business can keep operating)`} />
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 30, left: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} vertical={false} />
@@ -295,7 +295,7 @@ function MultiFactorStressTab({ data }) {
           <YAxis tickFormatter={v => `${v}%`} tick={{ fontSize: 9, fill: 'var(--ink-3)', fontFamily: 'Geist Mono, monospace' }} tickLine={false} axisLine={false} width={42} />
           <Tooltip content={<SaTooltip formatter={v => `${v}%`} />} cursor={{ fill: 'var(--surface-2)' }} />
           <ReferenceLine y={data.breach_threshold_pct} stroke="var(--red)" strokeDasharray="4 3" strokeWidth={1.2}
-            label={{ value: 'Going-concern trigger', position: 'insideTopRight', fontSize: 8.5, fill: 'var(--red-ink)', fontFamily: 'Geist Mono, monospace' }} />
+            label={{ value: 'Going-concern warning level', position: 'insideTopRight', fontSize: 8.5, fill: 'var(--red-ink)', fontFamily: 'Geist Mono, monospace' }} />
           <ReferenceLine y={0} stroke="var(--line-strong)" />
           <Bar dataKey="fcf_margin" radius={[3, 3, 0, 0]}>
             {chartData.map((d, i) => <Cell key={i} fill={d.breach ? "var(--red)" : "var(--acc)"} fillOpacity={0.75} />)}
@@ -304,15 +304,15 @@ function MultiFactorStressTab({ data }) {
       </ResponsiveContainer>
       <div style={{ overflowX: "auto", marginTop: 14 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-          <thead><tr>{["Scenario", "Rev. Decline", "Margin Compression", "Revenue at Risk", "Stressed FCF Margin", "Headroom", "Status"].map(h => (
+          <thead><tr>{["Scenario", "Sales drop", "Margin squeeze", "Sales at risk", "Cash generated after shock", "Safety margin", "Status"].map(h => (
             <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-4)", fontWeight: 400, fontSize: 9.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
           ))}</tr></thead>
           <tbody>
             {data.rows.map(r => (
               <tr key={r.id} style={{ borderBottom: "1px solid var(--line)" }}>
                 <td style={{ padding: "6px 8px", fontWeight: 500 }}>{r.label}</td>
-                <td className="mono" style={{ padding: "6px 8px" }}>{r.rev_decline_pts}pt</td>
-                <td className="mono" style={{ padding: "6px 8px" }}>{r.margin_compression_bps}bps</td>
+                <td className="mono" style={{ padding: "6px 8px" }}>{r.rev_decline_pts}%</td>
+                <td className="mono" style={{ padding: "6px 8px" }}>{(r.margin_compression_bps / 100).toFixed(1)} pts</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>${r.revenue_at_risk_m}M</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.stressed_fcf_margin_pct}%</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.headroom_remaining_pts}pt</td>
@@ -343,7 +343,7 @@ function MultiFactorStressTab({ data }) {
 // ── Tab 4: Liquidity / Covenant Runway ─────────────────────────────────────
 
 function LiquidityRunwayTab({ data }) {
-  if (!data) return <Empty>Run the pipeline to generate the liquidity runway.</Empty>;
+  if (!data) return <Empty>Run the risk loop to see the cash runway.</Empty>;
   const byQ = {};
   data.scenarios.forEach(s => {
     s.points.forEach(p => {
@@ -357,15 +357,15 @@ function LiquidityRunwayTab({ data }) {
   return (
     <TabCard>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 14, marginBottom: 4 }}>
-        <TabHead kicker="Cash Runway" title={`Liquidity & Covenant Runway · ${data.horizon_quarters}Q`}
-          sub={`Starting cash ${saFmtM(data.starting_cash_m)} · base FCF margin ${data.base_fcf_margin_pct}%`} />
+        <TabHead kicker="Cash runway" title={`How long does our cash last? (next ${data.horizon_quarters} quarters)`}
+          sub={`Cash today ${saFmtM(data.starting_cash_m)} · cash generated today ${data.base_fcf_margin_pct}% of sales`} />
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           {data.scenarios.map(s => {
             const breached = s.cash_depletion_quarter || s.covenant_breach_quarter;
             return (
               <StatTile key={s.id} label={s.label.split('—')[0].trim()}
                 value={s.cash_depletion_quarter ? `Q${s.cash_depletion_quarter}` : s.covenant_breach_quarter ? `Q${s.covenant_breach_quarter}*` : "Clear"}
-                sub={s.cash_depletion_quarter ? "cash depletion" : s.covenant_breach_quarter ? "*covenant breach" : `${data.horizon_quarters}Q horizon`}
+                sub={s.cash_depletion_quarter ? "cash runs out" : s.covenant_breach_quarter ? "*loan condition broken" : `no problem in ${data.horizon_quarters} quarters`}
                 color={breached ? "var(--red-ink)" : "var(--green-ink)"} />
             );
           })}
@@ -378,7 +378,7 @@ function LiquidityRunwayTab({ data }) {
           <YAxis tickFormatter={saFmtM} tick={{ fontSize: 9, fill: 'var(--ink-3)', fontFamily: 'Geist Mono, monospace' }} tickLine={false} axisLine={false} width={48} />
           <Tooltip content={<SaTooltip formatter={saFmtM} />} cursor={{ stroke: 'var(--line-strong)', strokeWidth: 1, strokeDasharray: '2 2' }} />
           <ReferenceLine y={0} stroke="var(--red)" strokeDasharray="4 3"
-            label={{ value: 'Cash depleted', position: 'insideBottomRight', fontSize: 8.5, fill: 'var(--red-ink)', fontFamily: 'Geist Mono, monospace' }} />
+            label={{ value: 'Cash runs out', position: 'insideBottomRight', fontSize: 8.5, fill: 'var(--red-ink)', fontFamily: 'Geist Mono, monospace' }} />
           {data.scenarios.map(s => (
             <Line key={s.id} type="monotone" dataKey={s.id} name={s.label} stroke={COLORS[s.id] || 'var(--ink)'} strokeWidth={2}
               dot={{ r: 2.5, fill: COLORS[s.id], strokeWidth: 0 }} activeDot={{ r: 5 }} />
@@ -394,7 +394,7 @@ function LiquidityRunwayTab({ data }) {
 // ── Tab 5: Composite Early-Warning Indicator ───────────────────────────────
 
 function EarlyWarningTab({ data }) {
-  if (!data) return <Empty>Run the pipeline to generate the early-warning indicator.</Empty>;
+  if (!data) return <Empty>Run the risk loop to see the early-warning score.</Empty>;
   const levelColor = { RED: "var(--red-ink)", AMBER: "var(--amber-ink)", GREEN: "var(--green-ink)" }[data.level];
   const levelSoft  = { RED: "var(--red-soft)", AMBER: "var(--amber-soft)", GREEN: "var(--green-soft)" }[data.level];
   const trendData = data.trend.map((v, i) => ({ i: i + 1, score: v }));
@@ -404,12 +404,12 @@ function EarlyWarningTab({ data }) {
     <TabCard>
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginBottom: 20 }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 160 }}>
-          <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 6 }}>COMPOSITE SCORE</div>
+          <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 6 }}>OVERALL WARNING SCORE</div>
           <div style={{ fontSize: 44, fontWeight: 800, color: levelColor, fontFamily: "var(--mono)", lineHeight: 1 }}>{data.composite_score}</div>
           <div className="mono" style={{ fontSize: 11, padding: "3px 12px", borderRadius: 999, background: levelSoft, color: levelColor, marginTop: 8, fontWeight: 600, letterSpacing: "0.05em" }}>{data.level}</div>
         </div>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="kicker">Historical Trend</div>
+          <div className="kicker">Score over time</div>
           <ResponsiveContainer width="100%" height={100}>
             <LineChart data={trendData} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
               <YAxis domain={[0, 100]} hide />
@@ -423,7 +423,7 @@ function EarlyWarningTab({ data }) {
         </div>
       </div>
 
-      <div className="kicker" style={{ marginBottom: 8 }}>Component Breakdown</div>
+      <div className="kicker" style={{ marginBottom: 8 }}>What makes up the score</div>
       <ResponsiveContainer width="100%" height={160}>
         <BarChart data={compData} layout="vertical" margin={{ top: 4, right: 28, bottom: 4, left: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} horizontal={false} />
@@ -438,7 +438,7 @@ function EarlyWarningTab({ data }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 10 }}>
         {data.components.map(c => (
           <div key={c.key} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 10.5, color: "var(--ink-3)" }}>
-            <span>{c.label} <span className="mono" style={{ color: "var(--ink-4)" }}>({Math.round(c.weight * 100)}% weight)</span></span>
+            <span>{c.label} <span className="mono" style={{ color: "var(--ink-4)" }}>({Math.round(c.weight * 100)}% of the score)</span></span>
             <span className="mono" style={{ textAlign: "right" }}>{c.detail}</span>
           </div>
         ))}
@@ -841,11 +841,10 @@ function CorporateEventsPanel({ ticker, risks, onAddAudit }) {
         </div>
       </div>
       <div style={{ fontSize: 10, color: "var(--ink-4)", marginBottom: 10 }}>
-        Material 8-K filings — acquisitions, divestitures, restructuring, impairments, restatements, change of
-        control — detected from real SEC filing content, not just item-code labels. These are exactly the kind of
-        discrete, event-driven signals the scenario models below don't capture on their own; review each one and
-        assess whether it changes the risk picture. Populated automatically when the pipeline runs in Live or MCP
-        data mode — use "Check for new filings" to pull the latest without a full pipeline run.
+        Important company announcements filed with the SEC (called 8-Ks) — takeovers, sell-offs, restructuring, asset write-downs,
+        corrected financial statements, a change of owner. We read the actual filing text, not just its label. These one-off events
+        are not captured by the what-if tools below on their own, so review each one and decide whether it changes the risk picture.
+        They fill in automatically when a risk loop runs on live data. Use "Check for new filings" to get the latest without running a full loop.
       </div>
       {checkResult && (
         <div className="mono" style={{
@@ -889,11 +888,11 @@ function ScenarioAnalysisScreen({ ticker, hasRun, varCvar, sensitivity, multiFac
     <div className="scope-screen" data-screen-label="Scenario Analysis">
       <div className="panel-head">
         <div>
-          <div className="kicker">Risk Intelligence · Quantitative</div>
+          <div className="kicker">Risk Intelligence · What-if tools</div>
           <div className="panel-title mt-8">Scenario Analysis</div>
           <div className="panel-sub">
-            Tail-risk, sensitivity, combined stress, liquidity runway, and a composite early-warning signal —
-            all derived from the live risk register and financial ratios for {ticker ? ticker.toUpperCase() : "the current company"}.
+            Five what-if tools: how much revenue we could lose, which measures move the risk score most, a combined sales-and-margin stress test,
+            how long cash would last, and one early-warning score — all worked out from the risk register and financial figures for {ticker ? ticker.toUpperCase() : "the current company"}.
           </div>
         </div>
       </div>
@@ -910,7 +909,7 @@ function ScenarioAnalysisScreen({ ticker, hasRun, varCvar, sensitivity, multiFac
 
       <div style={{ padding: "18px 2px" }}>
         {!hasData ? (
-          <Empty>Run the pipeline from Assess Enterprise Risk to populate scenario analysis.</Empty>
+          <Empty>Run the risk loop from Assess Enterprise Risk to fill in these what-if tools.</Empty>
         ) : (
           <>
             {activeTab === "var" && <VarCvarTab data={varCvar} />}
