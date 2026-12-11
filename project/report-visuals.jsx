@@ -79,7 +79,7 @@ function ReportRiskGauges({ mscore, zscore, peers = [], ticker = "" }) {
             <_RvSub>Solvency Risk — Altman Z″-Score</_RvSub>
             <ZSG z={z} peers={peers} />
             <div style={{ display: "flex", gap: 10, marginTop: 6, fontSize: 11 }}>
-              <span className="mono" style={{ color: "var(--ink-4)" }}>Z″ = {z.toFixed(2)}</span>
+              <span className="mono" style={{ color: "var(--ink-4)" }}>{ticker || "Z″"} = {z.toFixed(2)}</span>
               {z <= 1.1 ? chip("DISTRESS", "red") : z <= 2.6 ? chip("GRAY ZONE", "amber") : chip("SAFE", "green")}
             </div>
             {zscore?.key_driver && <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 4 }}>Key driver: {zscore.key_driver}</div>}

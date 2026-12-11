@@ -959,7 +959,7 @@ function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], 
             <ZSG z={zs.z} peers={gaugePeers}/>
             <div style={{display:"flex", flexDirection:"column", gap:4, marginTop:8, fontSize:11, color:"var(--ink-2)"}}>
               <div style={{display:"flex", gap:10}}>
-                <span className="mono" style={{color:"var(--ink-4)"}}>Z'' = {zs.z?.toFixed(2)}</span>
+                <span className="mono" style={{color:"var(--ink-4)"}}>{ticker || "Z″"} = {zs.z?.toFixed(2)}</span>
                 <span className="mono" style={{
                   padding:"1px 7px", borderRadius:4, fontSize:10,
                   background: zs.z <= 1.1 ? "var(--red-soft)" : zs.z <= 2.6 ? "var(--amber-soft)" : "var(--green-soft)",
