@@ -898,6 +898,22 @@ function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = 
     const median = sorted.length % 2 === 1
       ? sorted[mid].m
       : (sorted[mid - 1].m + sorted[mid].m) / 2;
+    // Peer average with significant outliers removed (Tukey fences: anything more
+    // than 1.5 x the interquartile range outside the middle half of peers).
+    // Needs 4+ peers to tell an outlier from normal spread; fewer = plain average.
+    const quant = (arr, q) => {
+      const pos = (arr.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+      return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
+    };
+    let kept = sorted;
+    if (sorted.length >= 4) {
+      const vals = sorted.map(p => p.m);
+      const q1 = quant(vals, 0.25), q3 = quant(vals, 0.75), iqr = q3 - q1;
+      kept = sorted.filter(p => p.m >= q1 - 1.5 * iqr && p.m <= q3 + 1.5 * iqr);
+      if (kept.length === 0) kept = sorted;
+    }
+    const average = kept.reduce((s, p) => s + p.m, 0) / kept.length;
+    const outliers = sorted.filter(p => !kept.includes(p)).map(p => p.ticker);
     // Rank and median use every peer; only the DISPLAYED set is trimmed to 5:
     // the lowest and highest M-scores, plus the 3 remaining peers closest to
     // this company, so the reader sees the range and the nearest comparisons.
@@ -912,7 +928,7 @@ function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = 
         .forEach(x => picked.add(x.i));
       shown = sorted.filter((_, i) => picked.has(i));
     }
-    peerStats = { sorted: shown, rank, total: combined.length, median, shownCount: shown.length };
+    peerStats = { sorted: shown, rank, total: combined.length, median, shownCount: shown.length, average, outliers };
   }
 
   // Semicircular gauge geometry — angles in the standard math convention
@@ -998,7 +1014,7 @@ function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = 
         <span className="rag-chip" style={{background: `color-mix(in oklch, ${bandColor} 14%, transparent)`, color: bandInk}}>{band}</span>
         {peerStats && (
           <span style={{fontSize: 10.5, color: "var(--ink-3)"}}>
-            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""}{peerStats.shownCount < peerStats.total - 1 ? ` (showing ${peerStats.shownCount}: lowest, highest and 3 closest)` : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)}
+            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""}{peerStats.shownCount < peerStats.total - 1 ? ` (showing ${peerStats.shownCount}: lowest, highest and 3 closest)` : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)} · peer average {peerStats.average.toFixed(2)}{peerStats.outliers.length > 0 ? ` (excl. outlier${peerStats.outliers.length > 1 ? "s" : ""}: ${peerStats.outliers.join(", ")})` : ""}
           </span>
         )}
       </div>
