@@ -1768,6 +1768,13 @@ function App() {
         if (_fr) {
           templateProfile.ratios = {
             ...templateProfile.ratios,
+            // Absolute dollars (annual, from XBRL). Without these every dollar figure
+            // downstream (grey swan, scenarios, stress tests) had no revenue to scale
+            // from and silently used a made-up $1-2B fallback.
+            rev:          _fr.revenue_now,
+            revP:         _fr.revenue_prev,
+            cash:         _fr.liquid_now ?? _fr.cash_now,
+            assets:       _fr.assets_now,
             revGrowth:    _fr.revenue_growth,
             grossMargin:  _fr.gross_margin,
             rdIntensity:  _fr.rd_intensity,

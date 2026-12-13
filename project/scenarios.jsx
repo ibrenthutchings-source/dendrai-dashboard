@@ -43,11 +43,11 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             </div>
 
             <div className="scen-section">
-              <div className="lbl">Warning indicators turning red</div>
+              <div className="lbl">Risks that would reach the highest level</div>
               <div className="scen-pills">
-                {sc.kris_red.length === 0
-                  ? <span className="scen-pill">None</span>
-                  : sc.kris_red.map(k => <span key={k} className="scen-pill red">{k}</span>)}
+                {(sc.red_risks || sc.kris_red).length === 0
+                  ? <span className="scen-pill">None — no risk reaches the highest level</span>
+                  : (sc.red_risks || sc.kris_red).map(k => <span key={k} className="scen-pill red">{k}</span>)}
               </div>
             </div>
 
@@ -239,10 +239,17 @@ function GreySwanCard({ data }) {
               <div className="gs-arc-lab">In 90 days · projected</div>
             </div>
           </div>
+          {!(data.peak_impact_m > 0) && data.revenue_impact_pct != null && (
+            <div style={{marginTop: 12, textAlign: "center", padding: "8px 12px", background: "var(--red-soft)", borderRadius: 6}}>
+              <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Sales at risk · by day 90</div>
+              <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~{Math.abs(data.revenue_impact_pct)}% of a year's sales</div>
+              <div style={{fontSize: 10, color: "var(--ink-3)"}}>no revenue figure on file, so no dollar amount</div>
+            </div>
+          )}
           {data.peak_impact_m > 0 && (
             <div style={{marginTop: 12, textAlign: "center", padding: "8px 12px", background: "var(--red-soft)", borderRadius: 6}}>
               <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Sales at risk · by day 90</div>
-              <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~${data.peak_impact_m}M</div>
+              <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~{data.peak_impact_m >= 1000 ? `$${(data.peak_impact_m / 1000).toFixed(1)}B` : `$${data.peak_impact_m}M`}</div>
               <div style={{fontSize: 10, color: "var(--ink-3)"}}>about {Math.abs(data.revenue_impact_pct)}% of a year's sales</div>
             </div>
           )}

@@ -497,6 +497,9 @@ window.RISK_ENGINE = (function () {
   // ── Build Scenarios ─────────────────────────────────────────
   function buildScenarios(risks, ratios, ticker, industry) {
     const topRed = risks.filter(r => r.rag === 'R').map(r => r.id);
+    // Plain names for the "risks that would reach red" list (ids like TX-REG mean nothing to a reader)
+    const riskLabel = id => { const r = risks.find(x => x.id === id); return r ? (r.name || id).split('—')[0].trim() : id; };
+    const redNames = n => topRed.slice(0, n).map(riskLabel);
     const topAmb = risks.filter(r => r.rag === 'A').map(r => r.id).slice(0, 2);
     const revStr  = ratios.revGrowth != null ? `${(ratios.revGrowth * 100).toFixed(1)}%` : 'n/a';
     const gmStr   = ratios.grossMargin != null ? `${(ratios.grossMargin * 100).toFixed(1)}%` : 'n/a';
@@ -514,7 +517,7 @@ window.RISK_ENGINE = (function () {
         description: `${topRed.length > 0 ? `The red risks (${topRed.join(', ')}) all go wrong together` : 'The top two amber risks get worse and turn red'}. Sales fall by 15–25% and the profit margin on products sold shrinks ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'sharply'}. The business starts burning cash, and it gets harder to stay within loan conditions.`,
         probability:'MEDIUM', revenue_impact_pct:-18, gross_margin_impact_bps:-380,
         revenue_at_risk_m: bearRiskM,
-        runway_days:30, liquidity:'CONSTRAINED', kris_red: topRed.slice(0,3),
+        runway_days:30, liquidity:'CONSTRAINED', kris_red: topRed.slice(0,3), red_risks: redNames(3),
         recovery:'PROLONGED_5Q_PLUS', audit_focus:['Are the money set aside for losses and expected costs big enough?','Are we meeting our loan conditions?','Is the going-concern disclosure (can the business keep operating?) adequate?'],
         vs_peers:`${ticker} is more exposed than similar companies on ${risks[0]?.name?.split('—')[0] || 'its biggest risk area'}.`,
         assumptions:{ 'Sales change':'-18%', 'Margin change':'-3.8 pts', 'Economy':'shrinking', 'Cash':'tight' } },
@@ -522,7 +525,7 @@ window.RISK_ENGINE = (function () {
         description: `Risk scores level off because current controls keep working. Sales growth is ${revStr} and the profit margin on products sold stays near ${gmStr}. The biggest risks stay high but within what the company has said it can accept. Fix-it plans (MAPs) are delivered on time.`,
         probability:'HIGH', revenue_impact_pct: ratios.revGrowth!=null?Math.round(ratios.revGrowth*100):-3,
         gross_margin_impact_bps:-50, revenue_at_risk_m: baseRiskM,
-        runway_days:60, liquidity:'SUFFICIENT', kris_red: topRed.slice(0,1),
+        runway_days:60, liquidity:'SUFFICIENT', kris_red: topRed.slice(0,1), red_risks: redNames(1),
         recovery:'MODERATE_3_4Q', audit_focus:['Fixing the top 3 risks','Are fix-it plans (MAPs) finishing by their due dates?','Watching how fast risks are moving'],
         vs_peers:`${ticker} is in line with similar companies; the top-priority fix-it plans (P1 MAPs) must be delivered.`,
         assumptions:{ 'Sales change': revStr, 'Margin change':'−0.5 pts', 'Controls':'hold', 'Fix-it plans':'on track' } },
@@ -530,7 +533,7 @@ window.RISK_ENGINE = (function () {
         description: `Fix-it plans (MAPs) finish early and the biggest risks drop one colour band. Sales ${ratios.revGrowth!=null&&ratios.revGrowth<0?'return to flat or modest growth':'grow faster'} and the profit margin on products sold improves. Every loan condition is met with room to spare.`,
         probability:'LOW', revenue_impact_pct: ratios.revGrowth!=null?Math.round((ratios.revGrowth+0.08)*100):5,
         gross_margin_impact_bps:150, revenue_at_risk_m: bullRiskM,
-        runway_days:90, liquidity:'COMFORTABLE', kris_red:[],
+        runway_days:90, liquidity:'COMFORTABLE', kris_red:[], red_risks:[],
         recovery:'NONE', audit_focus:['Check that controls really are working','Check that sales booked early are recorded in the right period'],
         vs_peers:`${ticker} would do better than similar companies, taking risk into account, if the fix-it plans are delivered.`,
         assumptions:{ 'Sales change':'+5–8% above base', 'Fix-it plans':'ahead of schedule', 'Economy':'growing', 'Cash':'comfortable' } },
@@ -693,11 +696,15 @@ window.RISK_ENGINE = (function () {
 
     // Revenue impact: grey swan exceeds Bear scenario (-18%) by design.
     // T+30: ~10% | T+60: ~22% | T+90: ~35% of annual revenue
-    const annRevM = Number.isFinite(ratios.rev) ? ratios.rev / 1e6 : 2000;
-    const imp30   = Math.round(annRevM * 0.10);
-    const imp60   = Math.round(annRevM * 0.22);
-    const imp90   = Math.round(annRevM * 0.35);
-    const bearImp = Math.round(annRevM * 0.18); // for "exceeds Bear by $X" messaging
+    // No revenue figure -> no dollar estimate. Never substitute a placeholder company size:
+    // a made-up $2B base showed ~$700M "at risk" for a company with $100B+ of sales.
+    const annRevM = Number.isFinite(ratios.rev) && ratios.rev > 0 ? ratios.rev / 1e6 : null;
+    const haveRev = annRevM != null;
+    const fmtM    = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`;
+    const imp30   = haveRev ? Math.round(annRevM * 0.10) : 0;
+    const imp60   = haveRev ? Math.round(annRevM * 0.22) : 0;
+    const imp90   = haveRev ? Math.round(annRevM * 0.35) : 0;
+    const bearImp = haveRev ? Math.round(annRevM * 0.18) : 0; // for "exceeds Bear by $X" messaging
 
     // Risk score arc: the exogenous event starts GREEN (not in the register = unrecognised).
     // It MUST reach RED by T+90. Fixed arc keeps the progression consistent regardless of
@@ -730,7 +737,9 @@ window.RISK_ENGINE = (function () {
       description: event.description,
       catalysts: event.catalysts,
       impacts_at_max: [
-        `By day 90 about $${imp90}M of revenue is at risk (roughly 35% of a year's revenue, about $${imp90 - bearImp}M more than the Bear scenario)`,
+        haveRev
+          ? `By day 90 about ${fmtM(imp90)} of revenue is at risk (roughly 35% of a year's revenue, about ${fmtM(imp90 - bearImp)} more than the Bear scenario)`
+          : 'By day 90 roughly 35% of a year\'s revenue is at risk, about 17 percentage points more than the Bear scenario (no revenue figure is on file, so no dollar amount is shown)',
         `${anchor.name?.split('—')[0].trim()} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25 under outside pressure`,
         `${partner.name?.split('—')[0].trim()} gets hit as well as the problem spreads, so two risks go wrong together`,
         'Crisis management, talks with regulators and updates to investors all have to happen at the same time',
@@ -753,15 +762,15 @@ window.RISK_ENGINE = (function () {
           signals:[`Score ${gsStart} of 25`,'Not covered by any current scenario',`${anchor.name?.split('—')[0].trim()} moving ${anchorVelStr}`],
           action:'Name an owner for this scenario and start watching for outside warning signs' },
         { t:'T+30', label:'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:0.12, impact_$m:imp30,
-          impact:'The first warning sign is confirmed; about $' + imp30 + 'M of revenue (roughly 10% of a year) is at risk and an early-warning indicator is at 80% of its alert level',
+          impact:`The first warning sign is confirmed; ${haveRev ? 'about ' + fmtM(imp30) + ' of revenue (roughly 10% of a year)' : 'roughly 10% of a year\'s revenue'} is at risk and an early-warning indicator is at 80% of its alert level`,
           signals:[`Score ${gs30} of 25`,'First warning sign seen','Early-warning alert raised'],
           action:'Hold an urgent review, tell the audit committee and speed up the fix-it plan' },
         { t:'T+60', label:'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:0.22, impact_$m:imp60,
-          impact:`${partner.name?.split('—')[0].trim()} is hit too; about $${imp60}M (roughly 22% of a year) is at risk and two risks are now going wrong together`,
+          impact:`${partner.name?.split('—')[0].trim()} is hit too; ${haveRev ? 'about ' + fmtM(imp60) + ' (roughly 22% of a year)' : 'roughly 22% of a year\'s revenue'} is at risk and two risks are now going wrong together`,
           signals:[`Score ${gs60} of 25`,'Two risks active together','Revenue outlook under review'],
           action:'Bring in an outside specialist, brief the Board and start the crisis plan' },
         { t:'T+90', label:'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:0.30, impact_$m:imp90,
-          impact:`The risk has fully played out: about $${imp90}M of revenue (35% of a year) is at risk, roughly $${imp90 - bearImp}M more than the Bear scenario`,
+          impact:`The risk has fully played out: ${haveRev ? 'about ' + fmtM(imp90) + ' of revenue (35% of a year)' : '35% of a year\'s revenue'} is at risk, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : 'about 17 percentage points more'} than the Bear scenario`,
           signals:[`Score ${gsEnd} of 25`,'Material finding','Crisis plan running'],
           action:'Put a formal recovery plan in place, update investors and work with regulators' },
       ],
@@ -1143,10 +1152,13 @@ window.RISK_ENGINE = (function () {
     const byScore = [...(candidates.length ? candidates : risks)].sort((a, b) => b.score - a.score);
     const anchor = byScore[0] || { id: 'R-01', name: 'Primary Risk', score: 5.0, rag: 'A', velocity: 0 };
 
-    const annRevM = Number.isFinite(ratios.rev) ? ratios.rev / 1e6 : 2000;
-    const imp30 = Math.round(annRevM * 0.02);
-    const imp60 = Math.round(annRevM * 0.06);
-    const imp90 = Math.round(annRevM * 0.12);
+    // No revenue on file -> no dollar estimate (never a placeholder company size).
+    const annRevM = Number.isFinite(ratios.rev) && ratios.rev > 0 ? ratios.rev / 1e6 : null;
+    const haveRev = annRevM != null;
+    const fmtM = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`;
+    const imp30 = haveRev ? Math.round(annRevM * 0.02) : 0;
+    const imp60 = haveRev ? Math.round(annRevM * 0.06) : 0;
+    const imp90 = haveRev ? Math.round(annRevM * 0.12) : 0;
 
     const ragAt = s => s >= 15 ? 'R' : s >= 9 ? 'A' : 'G';
     const gsStart = 3.5, gs30 = 8.0, gs60 = 12.5, gsEnd = 17.0;
@@ -1171,7 +1183,7 @@ window.RISK_ENGINE = (function () {
         'The queue of actions waiting for human approval grows faster than reviewers can clear it, and actions start going through automatically when the wait times out',
       ],
       impacts_at_max: [
-        `By day 90 about $${imp90}M is at risk: the cost of dealing with the incident, telling customers and fixing the controls`,
+        `By day 90 ${haveRev ? 'about ' + fmtM(imp90) : 'roughly 12% of a year\'s revenue'} is at risk: the cost of dealing with the incident, telling customers and fixing the controls`,
         `${anchorName} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25`,
         'The company may have to tell regulators and customers if the unapproved action touched customer or financial data',
         'The board and audit committee must be briefed, and trust in the company\'s AI oversight is damaged',
@@ -1194,15 +1206,15 @@ window.RISK_ENGINE = (function () {
           signals: [`Score ${gsStart} out of 25`, 'No approval checkpoint set up for the new access'],
           action: 'Name an owner and decide the oversight level before the access goes live' },
         { t: 'T+30', label: 'Unusual activity', score: gs30, rag: ragAt(gs30), likelihood: 0.15, impact_$m: imp30,
-          impact: `The first warning about a safety-check bypass or sensitive action appears; about $${imp30}M is at risk if nobody acts`,
+          impact: `The first warning about a safety-check bypass or sensitive action appears; ${haveRev ? 'about ' + fmtM(imp30) : 'roughly 2% of a year\'s revenue'} is at risk if nobody acts`,
           signals: ['A warning about a skipped safety check', 'More sensitive actions than normal'],
           action: 'Put a human approval step in place and open an incident review' },
         { t: 'T+60', label: 'Approval queue backs up', score: gs60, rag: ragAt(gs60), likelihood: 0.20, impact_$m: imp60,
-          impact: `Reviewers fall behind, actions start going through automatically when the wait times out, and $${imp60}M is at risk`,
+          impact: `Reviewers fall behind, actions start going through automatically when the wait times out, and ${haveRev ? fmtM(imp60) : 'roughly 6% of a year\'s revenue'} is at risk`,
           signals: ['More waiting for approval than reviewers can handle', 'Repeated warnings from the same AI assistant'],
           action: 'Tell security and audit leaders, and stop giving new access until it is reviewed' },
         { t: 'T+90', label: 'Unapproved action carried out', score: gsEnd, rag: ragAt(gsEnd), likelihood: 0.25, impact_$m: imp90,
-          impact: `An unapproved change to live systems is confirmed; $${imp90}M is at risk and the company must decide whether it has to tell regulators or customers`,
+          impact: `An unapproved change to live systems is confirmed; ${haveRev ? fmtM(imp90) : 'roughly 12% of a year\'s revenue'} is at risk and the company must decide whether it has to tell regulators or customers`,
           signals: ['Confirmed unapproved change or deletion', 'Customer or financial data may have been affected'],
           action: 'Start the incident plan, decide what must be disclosed and brief the board' },
       ],
