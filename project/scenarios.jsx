@@ -22,6 +22,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         </div>
       </div>
 
+      <ScenarioOdds scenarios={scenarios}/>
       <ScenarioExportBar items={exportItems} off={off} setOff={setOff} ticker={ticker}/>
 
       <div className="scen-grid">
@@ -30,7 +31,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             <div className="head">
               <span className="tag">{sc.id.toUpperCase()}</span>
               <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>
-                {sc.probability} chance
+                {sc.probability_pct != null ? `${sc.probability_pct}% chance` : `${sc.probability} chance`}
               </span>
             </div>
             <div className="scen-name">{sc.name}</div>
@@ -88,6 +89,28 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
       {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
       {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
       {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs}/></div>}
+    </div>
+  );
+}
+
+// ---------- How likely is each case? ----------
+function ScenarioOdds({ scenarios }) {
+  const order = ["bear", "base", "bull"];
+  const cases = order.map(id => scenarios.find(s => s.id === id)).filter(s => s && s.probability_pct != null);
+  if (cases.length < 3) return null;
+  const col = { bear: "var(--red)", base: "var(--amber)", bull: "var(--green)" };
+  const lab = { bear: "Bear", base: "Base", bull: "Bull" };
+  return (
+    <div className="scen-odds">
+      <div className="scen-odds-title">How likely is each case over the next 12 months?</div>
+      <div className="scen-odds-bar" role="img" aria-label={cases.map(c => lab[c.id] + " " + c.probability_pct + "%").join(", ")}>
+        {cases.map(c => (
+          <div key={c.id} style={{width: c.probability_pct + "%", background: col[c.id]}}>
+            {c.probability_pct >= 8 ? lab[c.id] + " " + c.probability_pct + "%" : ""}
+          </div>
+        ))}
+      </div>
+      <div className="scen-odds-note">{cases[0].probability_basis}</div>
     </div>
   );
 }
@@ -235,10 +258,11 @@ function HistoricalAnalogsGrid({ data }) {
           <div key={h.id} className="scen-card analog">
             <div className="head">
               <span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>{h.period}</span>
-              <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>{h.probability}</span>
+              <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}} title={h.probability_basis}>{h.probability}</span>
             </div>
             <div className="scen-name">{h.name}</div>
             <div className="scen-desc">{h.parallel}</div>
+            {h.probability_basis && <div className="scen-prob-note">{h.probability_basis}</div>}
 
             <div className="scen-metrics">
               <ScenM l="Sales change" v={`${h.revenue_impact_pct}%`}/>
@@ -310,7 +334,7 @@ function GsExposureChart({ ts, ragColor }) {
   const slot = plotW / ts.length, bw = Math.min(54, slot * 0.6);
   return (
     <div className="gs-chart">
-      <div className="gs-chart-title">{haveMoney ? "Sales at risk" : "Chance it has happened"} <span>{haveMoney ? "(cumulative, by that day)" : "(by that day)"}</span></div>
+      <div className="gs-chart-title">{haveMoney ? "Sales at risk" : "Chance it gets this far"} <span>{haveMoney ? "(cumulative, by that day)" : "(once it starts)"}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={haveMoney ? "Sales at risk by day" : "Chance by day"}>
         <line x1={padL} x2={W - padR} y1={padT + plotH} y2={padT + plotH} stroke="var(--line)" strokeWidth="1"/>
         {ts.map((t, i) => {
@@ -379,7 +403,7 @@ function GreySwanCard({ data }) {
           <div className="gs-sub">
             <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
             <span className="muted"> · </span>
-            <span className="mono" style={{color: "var(--ink-3)"}}>{data.probability}</span>
+            <span className="mono" style={{color: "var(--ink-3)"}} title={data.probability_basis}>{data.probability}</span>
           </div>
           {data.as_of && (
             <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>
@@ -387,6 +411,7 @@ function GreySwanCard({ data }) {
               · refreshes only when a loop is re-run
             </div>
           )}
+          {data.probability_basis && <div className="gs-prob-note">{data.probability_basis}</div>}
           <div className="gs-headline">{data.headline}</div>
           <div className="gs-desc">{data.description}</div>
           {data.selection && <GsWhy sel={data.selection} builtFrom={data.built_from}/>}
@@ -449,7 +474,7 @@ function GreySwanCard({ data }) {
                 <div className="v" style={{color: ragInk[t.rag]}}>{t.score.toFixed(1)}</div>
               </div>
               <div className="scen-m">
-                <div className="l">Chance</div>
+                <div className="l">Chance it gets this far</div>
                 <div className="v">{(t.likelihood * 100).toFixed(0)}%</div>
               </div>
               <div className="scen-m" style={{gridColumn: "span 2"}}>

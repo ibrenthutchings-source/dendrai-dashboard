@@ -501,6 +501,17 @@ window.RISK_ENGINE = (function () {
     const riskLabel = id => { const r = risks.find(x => x.id === id); return r ? (r.name || id).split('—')[0].trim() : id; };
     const redNames = n => topRed.slice(0, n).map(riskLabel);
     const topAmb = risks.filter(r => r.rag === 'A').map(r => r.id).slice(0, 2);
+    // Probability of each case over the next 12 months. A judgement model, not a statistical fit:
+    // the more risks are red, the higher their average score and the faster they are moving, the
+    // more weight moves from Bull to Bear. The three always add up to 100%.
+    const nR = risks.length || 1;
+    const avgScore = risks.reduce((t, r) => t + (r.score || 0), 0) / nR / 25;
+    const redShare = risks.filter(r => r.rag === 'R').length / nR;
+    const meanVel  = risks.reduce((t, r) => t + (r.velocity || 0), 0) / nR;
+    const velN     = Math.min(1, Math.max(0, (meanVel + 1) / 4));
+    const stress   = Math.min(1, Math.max(0, 0.40 * Math.min(1, avgScore / 0.5) + 0.35 * Math.min(1, redShare / 0.3) + 0.25 * velN));
+    const pBear = Math.round(15 + 30 * stress), pBull = Math.round(25 - 17 * stress), pBase = 100 - pBear - pBull;
+    const probBasis = `Chance over the next 12 months, set by judgement (not a statistical forecast). It moves toward the Bear case as more risks turn red, their scores rise and they speed up. Current stress reading: ${Math.round(stress * 100)} out of 100 (${risks.filter(r => r.rag === 'R').length} of ${nR} risks red, average score ${(avgScore * 25).toFixed(1)} out of 25). The three cases always add up to 100%.`;
     const revStr  = ratios.revGrowth != null ? `${(ratios.revGrowth * 100).toFixed(1)}%` : 'n/a';
     const gmStr   = ratios.grossMargin != null ? `${(ratios.grossMargin * 100).toFixed(1)}%` : 'n/a';
     // revenue_at_risk_m: revenue not realized vs. prior year if scenario materialises (millions).
@@ -515,7 +526,7 @@ window.RISK_ENGINE = (function () {
     return [
       { id:'bear', name:`Bear — Several risks go wrong at once: ${risks[0]?.name?.split('—')[0].trim() || 'Primary Risk'} plus a weak economy`,
         description: `${topRed.length > 0 ? `The red risks (${topRed.join(', ')}) all go wrong together` : 'The top two amber risks get worse and turn red'}. Sales fall by 15–25% and the profit margin on products sold shrinks ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'sharply'}. The business starts burning cash, and it gets harder to stay within loan conditions.`,
-        probability:'MEDIUM', revenue_impact_pct:-18, gross_margin_impact_bps:-380,
+        probability:(pBear >= 35 ? 'HIGH' : pBear >= 22 ? 'MEDIUM' : 'LOW'), probability_pct:pBear, probability_basis:probBasis, revenue_impact_pct:-18, gross_margin_impact_bps:-380,
         revenue_at_risk_m: bearRiskM,
         runway_days:30, liquidity:'CONSTRAINED', kris_red: topRed.slice(0,3), red_risks: redNames(3),
         recovery:'PROLONGED_5Q_PLUS', audit_focus:['Are the money set aside for losses and expected costs big enough?','Are we meeting our loan conditions?','Is the going-concern disclosure (can the business keep operating?) adequate?'],
@@ -523,7 +534,7 @@ window.RISK_ENGINE = (function () {
         assumptions:{ 'Sales change':'-18%', 'Margin change':'-3.8 pts', 'Economy':'shrinking', 'Cash':'tight' } },
       { id:'base', name:`Base — Most likely case: current controls keep working`,
         description: `Risk scores level off because current controls keep working. Sales growth is ${revStr} and the profit margin on products sold stays near ${gmStr}. The biggest risks stay high but within what the company has said it can accept. Fix-it plans (MAPs) are delivered on time.`,
-        probability:'HIGH', revenue_impact_pct: ratios.revGrowth!=null?Math.round(ratios.revGrowth*100):-3,
+        probability:(pBase >= 50 ? 'HIGH' : pBase >= 35 ? 'MEDIUM' : 'LOW'), probability_pct:pBase, probability_basis:probBasis, revenue_impact_pct: ratios.revGrowth!=null?Math.round(ratios.revGrowth*100):-3,
         gross_margin_impact_bps:-50, revenue_at_risk_m: baseRiskM,
         runway_days:60, liquidity:'SUFFICIENT', kris_red: topRed.slice(0,1), red_risks: redNames(1),
         recovery:'MODERATE_3_4Q', audit_focus:['Fixing the top 3 risks','Are fix-it plans (MAPs) finishing by their due dates?','Watching how fast risks are moving'],
@@ -531,7 +542,7 @@ window.RISK_ENGINE = (function () {
         assumptions:{ 'Sales change': revStr, 'Margin change':'−0.5 pts', 'Controls':'hold', 'Fix-it plans':'on track' } },
       { id:'bull', name:`Bull — Risks fall and the economy helps`,
         description: `Fix-it plans (MAPs) finish early and the biggest risks drop one colour band. Sales ${ratios.revGrowth!=null&&ratios.revGrowth<0?'return to flat or modest growth':'grow faster'} and the profit margin on products sold improves. Every loan condition is met with room to spare.`,
-        probability:'LOW', revenue_impact_pct: ratios.revGrowth!=null?Math.round((ratios.revGrowth+0.08)*100):5,
+        probability:(pBull >= 20 ? 'MEDIUM' : 'LOW'), probability_pct:pBull, probability_basis:probBasis, revenue_impact_pct: ratios.revGrowth!=null?Math.round((ratios.revGrowth+0.08)*100):5,
         gross_margin_impact_bps:150, revenue_at_risk_m: bullRiskM,
         runway_days:90, liquidity:'COMFORTABLE', kris_red:[], red_risks:[],
         recovery:'NONE', audit_focus:['Check that controls really are working','Check that sales booked early are recorded in the right period'],
@@ -872,9 +883,13 @@ window.RISK_ENGINE = (function () {
     const gsEnd   = +(15.5 + pressure * 4.5).toFixed(1);
     const gs30    = +Math.max(9.2, gsStart + (gsEnd - gsStart) * 0.45).toFixed(1);
     const gs60    = +Math.max(gs30 + 2, gsStart + (gsEnd - gsStart) * 0.75).toFixed(1);
-    const likeEnd = +(0.15 + pressure * 0.25).toFixed(2);
-    const lik = [0.05, +(likeEnd * 0.4).toFixed(2), +(likeEnd * 0.73).toFixed(2), likeEnd];
-    const probability = pressure >= 0.6 ? 'MEDIUM · evidence is building' : pressure >= 0.25 ? 'LOW-MEDIUM · some evidence' : 'LOW · plausible';
+    // Headline: chance the event happens in the next 12 months (a tail event, so low, and higher the
+    // more the evidence, news and company numbers point at it). Stage chances: given it starts, how
+    // likely it is to escalate this far.
+    const probPct = Math.round(2 + 10 * pressure);
+    const likeEnd = +(0.30 + 0.25 * pressure).toFixed(2);
+    const lik = [1, +(1 - (1 - likeEnd) * 0.35).toFixed(2), +(1 - (1 - likeEnd) * 0.70).toFixed(2), likeEnd];
+    const probability = `${probPct}% in the next 12 months`;
 
     const anchorVelStr = anchor.velocity > 0 ? `+${anchor.velocity}` : `${anchor.velocity}`;
     const short = x => x?.split('—')[0].trim();
@@ -891,6 +906,8 @@ window.RISK_ENGINE = (function () {
       peak_impact_m: imp90,
       revenue_impact_pct: -p90,
       probability,
+      probability_pct: probPct,
+      probability_basis: `Chance this event happens within 12 months: a base of 2%, rising to at most 12% as the evidence, news and company numbers point more strongly at it (current evidence strength ${Math.round(pressure * 100)} out of 100). It is a judgement-based estimate, not a statistical forecast. The chance shown at each stage is how likely it is to get that far once it starts.`,
       as_of: new Date().toISOString(),
       built_from: { assessed_risks: risks.length, anchor_score: anchor.score,
                     signals: signals.length, live_economy: macroShare != null },
@@ -1273,15 +1290,15 @@ window.RISK_ENGINE = (function () {
   // (FRED_BY_INDUSTRY, defined below) rather than synthetic assumptions.
   const HISTORICAL_ANALOGS_LIB = [
     { id: 'gfc-2008', name: '2008 Global Financial Crisis', period: 'Q4 2008 – Q2 2009',
-      macro_severity: 1.00,
+      macro_severity: 1.00, annual_pct: 2, once_in: 50,
       realized: { gdp_pts: -4.3, credit_spread_bps: 400, unemployment_pts: 5.0 },
       parallel: 'Lending dried up and demand collapsed in almost every industry at the same time.' },
     { id: 'covid-2020', name: '2020 COVID-19 Demand Shock', period: 'Q1 2020 – Q3 2020',
-      macro_severity: 0.85,
+      macro_severity: 0.85, annual_pct: 2, once_in: 50,
       realized: { gdp_pts: -9.0, credit_spread_bps: 300, unemployment_pts: 11.0 },
       parallel: 'A sudden hit to customer demand and supply chains, followed by a sharp recovery helped by government support.' },
     { id: 'rate-2022', name: '2022 Rate-Shock & Inflation Surge', period: 'Q1 2022 – Q4 2022',
-      macro_severity: 0.55,
+      macro_severity: 0.55, annual_pct: 8, once_in: 12,
       realized: { gdp_pts: -0.6, credit_spread_bps: 150, unemployment_pts: 0.5, fed_funds_pts: 4.25 },
       parallel: 'Interest rates rose fast, which cut asset values and made borrowing more expensive, without a collapse in customer demand.' },
   ];
@@ -1305,9 +1322,9 @@ window.RISK_ENGINE = (function () {
         realized_deltas: h.realized,
         parallel: h.parallel,
         sensitivity_basis: `How closely ${industry} results have followed the economy: ${avgAbsCorr.toFixed(2)} on a 0 to 1 scale, averaged across ${fredRows.length} tracked economic indicators`,
-        probability: h.macro_severity >= 0.9 ? 'LOW · rare in history'
-                   : h.macro_severity >= 0.65 ? 'LOW-MEDIUM · has happened more than once'
-                   : 'MEDIUM · comes and goes with the economic cycle',
+        probability_pct: h.annual_pct,
+        probability_basis: `Rough long-run frequency of a shock this size in any one year (about once in ${h.once_in} years). It comes from history, not from this company's data.`,
+        probability: `about ${h.annual_pct}% a year (once in ~${h.once_in} years)`,
       };
     });
   }
@@ -1343,7 +1360,9 @@ window.RISK_ENGINE = (function () {
       ending_rag: 'R', ending_score: gsEnd,
       peak_impact_m: imp90,
       revenue_impact_pct: -12,
-      probability: 'MEDIUM · rising with agent adoption',
+      probability: '10% in the next 12 months',
+      probability_pct: 10,
+      probability_basis: 'A judgement estimate only. No company data feeds it, because this scenario is about a new kind of risk that has little history. Treat it as rising as AI assistants are given wider access to company systems.',
       headline: `AI actions that nobody reviews could push ${anchorName} (now ${anchor.score} out of 25) into changes nobody approved on live systems`,
       description: 'An AI assistant (an in-house helper, a connected tool or a third-party add-on) is given wide access to company systems with no human checkpoint. It carries out a sensitive or damaging action without anyone reviewing it, and by the time monitoring spots the pattern, several systems have already been changed.',
       catalysts: [
@@ -1371,19 +1390,19 @@ window.RISK_ENGINE = (function () {
         'Run a practice exercise every quarter, talking through what would happen if an AI assistant took unapproved actions',
       ],
       timeline: [
-        { t: 'T+0', label: 'Access given without review', score: gsStart, rag: ragAt(gsStart), likelihood: 0.08, impact_$m: 0,
+        { t: 'T+0', label: 'Access given without review', score: gsStart, rag: ragAt(gsStart), likelihood: 1, impact_$m: 0,
           impact: 'An AI assistant is given new access without an oversight review',
           signals: [`Score ${gsStart} out of 25`, 'No approval checkpoint set up for the new access'],
           action: 'Name an owner and decide the oversight level before the access goes live' },
-        { t: 'T+30', label: 'Unusual activity', score: gs30, rag: ragAt(gs30), likelihood: 0.15, impact_$m: imp30,
+        { t: 'T+30', label: 'Unusual activity', score: gs30, rag: ragAt(gs30), likelihood: 0.80, impact_$m: imp30,
           impact: `The first warning about a safety-check bypass or sensitive action appears; ${haveRev ? 'about ' + fmtM(imp30) : 'roughly 2% of a year\'s revenue'} is at risk if nobody acts`,
           signals: ['A warning about a skipped safety check', 'More sensitive actions than normal'],
           action: 'Put a human approval step in place and open an incident review' },
-        { t: 'T+60', label: 'Approval queue backs up', score: gs60, rag: ragAt(gs60), likelihood: 0.20, impact_$m: imp60,
+        { t: 'T+60', label: 'Approval queue backs up', score: gs60, rag: ragAt(gs60), likelihood: 0.55, impact_$m: imp60,
           impact: `Reviewers fall behind, actions start going through automatically when the wait times out, and ${haveRev ? fmtM(imp60) : 'roughly 6% of a year\'s revenue'} is at risk`,
           signals: ['More waiting for approval than reviewers can handle', 'Repeated warnings from the same AI assistant'],
           action: 'Tell security and audit leaders, and stop giving new access until it is reviewed' },
-        { t: 'T+90', label: 'Unapproved action carried out', score: gsEnd, rag: ragAt(gsEnd), likelihood: 0.25, impact_$m: imp90,
+        { t: 'T+90', label: 'Unapproved action carried out', score: gsEnd, rag: ragAt(gsEnd), likelihood: 0.35, impact_$m: imp90,
           impact: `An unapproved change to live systems is confirmed; ${haveRev ? fmtM(imp90) : 'roughly 12% of a year\'s revenue'} is at risk and the company must decide whether it has to tell regulators or customers`,
           signals: ['Confirmed unapproved change or deletion', 'Customer or financial data may have been affected'],
           action: 'Start the incident plan, decide what must be disclosed and brief the board' },

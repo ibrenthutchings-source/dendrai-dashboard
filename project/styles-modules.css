@@ -3265,3 +3265,10 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
   #scen-print-host .scen-print-head p { font-size: 11px; color: #666; margin: 0 0 14px; }
   #scen-print-host .scen-print-item { break-inside: avoid; margin-bottom: 14px; }
 }
+
+.scen-odds { margin: 0 0 14px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.scen-odds-title { font-size: 12px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+.scen-odds-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.scen-odds-bar > div { color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+.scen-odds-note, .gs-prob-note, .scen-prob-note { margin-top: 6px; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.gs-prob-note { margin: 0 0 8px; }

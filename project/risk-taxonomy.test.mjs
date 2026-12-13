@@ -197,5 +197,12 @@ console.log("peer-evidence tests passed");
   assert.ok(slow.ending_score >= calm.ending_score && slow.timeline[3].likelihood >= calm.timeline[3].likelihood);
   assert.ok(-slow.revenue_impact_pct > 18, 'always larger than the Bear case');
   assert.ok(slow.timeline[1].score >= 9 && slow.timeline[2].score > slow.timeline[1].score && slow.timeline[3].score > slow.timeline[2].score, 'arc rises');
+  // Probabilities: Bear/Base/Bull add to 100 and rise with stress; the Grey Swan has a low 12-month chance
+  const sc = (maps) => R.refreshForRisks({ ratios: { rev: 5e9 } }, R.scoreTaxonomy([maps]).risks, 'T', 'Generic').scenarios;
+  const calmS = sc({ 'TX-PRF': [ev(0.2)] }), hotS = sc({ 'TX-REG': [ev(2.5)], 'TX-TRD': [ev(2.5)], 'TX-CYB': [ev(2.5)] });
+  for (const set of [calmS, hotS]) assert.equal(set.reduce((t, x) => t + x.probability_pct, 0), 100);
+  assert.ok(hotS[0].probability_pct >= calmS[0].probability_pct && hotS[2].probability_pct <= calmS[2].probability_pct, 'more stress: bear up, bull down');
+  assert.ok(cyber.probability_pct >= 2 && cyber.probability_pct <= 12 && /12 months/.test(cyber.probability));
+  assert.ok(cyber.timeline[0].likelihood === 1 && cyber.timeline[3].likelihood < cyber.timeline[1].likelihood, 'stage chances fall as it escalates');
   console.log("grey swan tests passed");
 }
