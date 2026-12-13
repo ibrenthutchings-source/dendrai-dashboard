@@ -1566,13 +1566,17 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 }
 .gs-arc-lab { font-size: 10px; color: var(--ink-3); margin-top: 4px; font-family: "Geist Mono", monospace; }
 
-.gs-track-wrap {
+.gs-charts {
   margin-top: 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 4px 8px 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
 }
+.gs-chart {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px 6px; min-width: 0;
+}
+.gs-chart-title { font-size: 12px; font-weight: 500; color: var(--ink); margin-bottom: 2px; }
+.gs-chart-title span { font-weight: 400; color: var(--ink-3); }
+.gs-chart svg { display: block; width: 100%; height: auto; max-height: 260px; overflow: visible; }
 
 .gs-timeline {
   display: grid;
@@ -1644,6 +1648,7 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
   .gs-head-r { justify-content: flex-start; }
   .gs-foot { grid-template-columns: 1fr; }
   .gs-timeline { grid-template-columns: 1fr 1fr; }
+  .gs-charts { grid-template-columns: 1fr; }
 }
 
 /* ---------------- MODAL ---------------- */
@@ -3233,3 +3238,30 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
   .rsb .rtable th:nth-child(5), .rsb .rtable td:nth-child(5) { display: none; }
 }
 
+
+/* ---- Scenario export bar + "why this scenario" ---------------------------- */
+.scen-export-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.scen-export-lbl { font-size: 11.5px; color: var(--ink-3); }
+.scen-export-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: 1; min-width: 0; }
+.scen-export-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-3); cursor: pointer; }
+.scen-export-chip.on { color: var(--ink); border-color: var(--ink-3); }
+.scen-export-chip input { margin: 0; }
+.scen-export-link { background: none; border: 0; font-size: 11.5px; color: var(--ink-3); text-decoration: underline; cursor: pointer; padding: 0 4px; }
+.scen-export-btns { display: flex; gap: 6px; }
+.gs-why { margin-top: 10px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; color: var(--ink-2); line-height: 1.5; }
+.gs-why-title { font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+.gs-why-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.gs-why-kind { font-family: "Geist Mono", monospace; font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); padding-top: 2px; }
+.gs-why-row ul { margin: 0; padding-left: 14px; }
+.gs-why-foot { margin-top: 6px; font-size: 10.5px; color: var(--ink-3); }
+.gs-why-note { color: var(--ink-3); }
+
+@media print {
+  body.print-scen > *:not(#scen-print-host) { display: none !important; }
+  body.print-scen { background: #fff !important; height: auto !important; overflow: visible !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.print-scen #scen-print-host, body.print-scen #scen-print-host * { visibility: visible; }
+  #scen-print-host { position: static; padding: 0; }
+  #scen-print-host .scen-print-head h1 { font-size: 20px; margin: 0 0 4px; }
+  #scen-print-host .scen-print-head p { font-size: 11px; color: #666; margin: 0 0 14px; }
+  #scen-print-host .scen-print-item { break-inside: avoid; margin-bottom: 14px; }
+}

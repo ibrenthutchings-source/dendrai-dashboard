@@ -2,8 +2,16 @@
    Scenarios panel — Bear / Base / Bull stress test
    ============================================================ */
 
-function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario }) {
+function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, ticker }) {
+  const [off, setOff] = React.useState({}); // scenarios the user has un-ticked for print / download
   if (!scenarios) return <Empty>Run the risk loop to fill in these scenarios. Once the most likely case is set, the Bear (worse) and Bull (better) cases are built automatically from economic indicators.</Empty>;
+  const exportItems = [
+    ...scenarios.map(sc => ({ id: sc.id, label: { bear: "Bear", base: "Base", bull: "Bull" }[sc.id] || String(sc.id).toUpperCase() })),
+    greySwan && { id: "grey-swan", label: "Grey Swan" },
+    governanceScenario && { id: "ai-oversight", label: "AI oversight" },
+    reverseStress && { id: "breaking-point", label: "Breaking point" },
+    historicalAnalogs && historicalAnalogs.length > 0 && { id: "past-crises", label: "Past crises" },
+  ].filter(Boolean);
   return (
     <div data-screen-label="Scenarios">
       <div className="panel-head">
@@ -14,9 +22,11 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         </div>
       </div>
 
+      <ScenarioExportBar items={exportItems} off={off} setOff={setOff} ticker={ticker}/>
+
       <div className="scen-grid">
         {scenarios.map(sc => (
-          <div key={sc.id} className={`scen-card ${sc.id}`}>
+          <div key={sc.id} data-scen-id={sc.id} className={`scen-card ${sc.id}`}>
             <div className="head">
               <span className="tag">{sc.id.toUpperCase()}</span>
               <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>
@@ -74,10 +84,91 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         ))}
       </div>
 
-      {greySwan && <GreySwanCard data={greySwan}/>}
-      {governanceScenario && <GreySwanCard data={governanceScenario}/>}
-      {reverseStress && <ReverseStressCard data={reverseStress}/>}
-      {historicalAnalogs && historicalAnalogs.length > 0 && <HistoricalAnalogsGrid data={historicalAnalogs}/>}
+      {greySwan && <div data-scen-id="grey-swan"><GreySwanCard data={greySwan}/></div>}
+      {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
+      {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
+      {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs}/></div>}
+    </div>
+  );
+}
+
+// ---------- PRINT / DOWNLOAD — pick one or more scenarios ----------
+// Copies the on-screen cards (charts included) into a temporary host, so what you print or save is
+// exactly what you see. Download writes a self-contained .html file that opens and prints anywhere.
+function gsBuildHost(ids, labels, ticker) {
+  const host = document.createElement("div");
+  host.id = "scen-print-host";
+  const head = document.createElement("div");
+  head.className = "scen-print-head";
+  const h = document.createElement("h1");
+  h.textContent = (ticker ? ticker + " · " : "") + "Scenario report";
+  const p = document.createElement("p");
+  p.textContent = "Created " + new Date().toLocaleString() + " · " + labels.join(", ");
+  head.appendChild(h); head.appendChild(p); host.appendChild(head);
+  ids.forEach(id => {
+    const n = document.querySelector('[data-scen-id="' + id + '"]');
+    if (!n) return;
+    const c = n.cloneNode(true);
+    c.classList.add("scen-print-item");
+    host.appendChild(c);
+  });
+  return host;
+}
+
+function gsPrint(ids, labels, ticker) {
+  const host = gsBuildHost(ids, labels, ticker);
+  document.body.appendChild(host);
+  document.body.classList.add("print-scen");
+  const done = () => {
+    document.body.classList.remove("print-scen");
+    host.remove();
+    window.removeEventListener("afterprint", done);
+  };
+  window.addEventListener("afterprint", done);
+  window.print();
+}
+
+function gsDownload(ids, labels, ticker) {
+  const host = gsBuildHost(ids, labels, ticker);
+  let css = "";
+  Array.from(document.styleSheets).forEach(ss => {
+    try { css += Array.from(ss.cssRules).map(r => r.cssText).join("\n") + "\n"; } catch (e) { /* cross-origin sheet: skip */ }
+  });
+  const attrs = Array.from(document.documentElement.attributes).map(a => a.name + '="' + String(a.value).replace(/"/g, "&quot;") + '"').join(" ");
+  const title = (ticker ? ticker + " " : "") + "scenario report";
+  const html = "<!doctype html><html " + attrs + '><head><meta charset="utf-8"><title>' + title + "</title><style>" + css + "</style>" +
+    "<style>html,body{height:auto!important;overflow:visible!important;background:#fff}body{margin:0;padding:24px;max-width:1100px;margin:0 auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    ".scen-print-head h1{font-size:20px;margin:0 0 4px}.scen-print-head p{font-size:11px;color:#666;margin:0 0 16px}.scen-print-item{margin-bottom:16px;break-inside:avoid}</style>" +
+    '</head><body class="' + document.body.className.replace(/print-scen/g, "") + '">' + host.outerHTML + "</body></html>";
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = (ticker ? ticker + "-" : "") + "scenarios-" + new Date().toISOString().slice(0, 10) + ".html";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function ScenarioExportBar({ items, off, setOff, ticker }) {
+  const chosen = items.filter(i => !off[i.id]);
+  const ids = chosen.map(i => i.id), labels = chosen.map(i => i.label);
+  const allOn = chosen.length === items.length;
+  return (
+    <div className="scen-export-bar">
+      <span className="scen-export-lbl">Print or download:</span>
+      <div className="scen-export-chips">
+        {items.map(i => (
+          <label key={i.id} className={"scen-export-chip" + (off[i.id] ? "" : " on")}>
+            <input type="checkbox" checked={!off[i.id]} onChange={() => setOff(o => ({ ...o, [i.id]: !o[i.id] }))}/>
+            {i.label}
+          </label>
+        ))}
+        <button className="scen-export-link" onClick={() => setOff(allOn ? Object.fromEntries(items.map(i => [i.id, true])) : {})}>{allOn ? "Clear all" : "Select all"}</button>
+      </div>
+      <div className="scen-export-btns">
+        <button className="btn btn-sm" disabled={!ids.length} onClick={() => gsPrint(ids, labels, ticker)}><Icon name="download" size={11}/> Print / PDF</button>
+        <button className="btn btn-sm" disabled={!ids.length} onClick={() => gsDownload(ids, labels, ticker)}><Icon name="download" size={11}/> Download (.html)</button>
+      </div>
     </div>
   );
 }
@@ -171,6 +262,101 @@ function HistoricalAnalogsGrid({ data }) {
   );
 }
 
+// Shared look for the two Grey Swan charts. Fixed-ratio viewBox, so text never stretches.
+const GS_DAY = t => (t === "T+0" ? "Today" : String(t).replace(/^T\+/, "Day "));
+const GS_FONT = "Geist Mono, monospace";
+
+function GsScoreChart({ ts, ragColor, ragInk }) {
+  const W = 440, H = 230, padL = 46, padR = 34, padT = 26, padB = 30, maxScore = 25;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xAt = i => padL + plotW * (i / (ts.length - 1));
+  const y = s => padT + plotH - (Math.min(s, maxScore) / maxScore) * plotH;
+  const pts = ts.map((t, i) => [xAt(i), y(t.score)]);
+  const line = pts.map(p => p.join(",")).join(" ");
+  const area = `${padL},${y(0)} ${line} ${xAt(ts.length - 1)},${y(0)}`;
+  return (
+    <div className="gs-chart">
+      <div className="gs-chart-title">How bad the risk score gets <span>(0 to 25)</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Risk score at today, day 30, day 60 and day 90">
+        <rect x={padL} y={y(25)} width={plotW} height={y(15) - y(25)} fill="var(--red)" opacity="0.10"/>
+        <rect x={padL} y={y(15)} width={plotW} height={y(9) - y(15)} fill="var(--amber)" opacity="0.10"/>
+        <rect x={padL} y={y(9)} width={plotW} height={y(0) - y(9)} fill="var(--green)" opacity="0.10"/>
+        {[["High", 20, "var(--red-ink)"], ["Medium", 12, "var(--amber-ink)"], ["Low", 4.5, "var(--green-ink)"]].map(([l, v, c]) => (
+          <text key={l} x={padL - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill={c} fontFamily={GS_FONT}>{l}</text>
+        ))}
+        <line x1={padL} x2={W - padR} y1={y(15)} y2={y(15)} stroke="var(--red)" strokeWidth="0.8" strokeDasharray="3 3" opacity="0.6"/>
+        <line x1={padL} x2={W - padR} y1={y(9)} y2={y(9)} stroke="var(--amber)" strokeWidth="0.8" strokeDasharray="3 3" opacity="0.6"/>
+        <polygon points={area} fill="var(--ink)" opacity="0.06"/>
+        <polyline points={line} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round"/>
+        {ts.map((t, i) => (
+          <g key={i}>
+            <circle cx={pts[i][0]} cy={pts[i][1]} r="6" fill={ragColor[t.rag]} stroke="var(--surface)" strokeWidth="2"/>
+            <text x={pts[i][0]} y={Math.max(12, pts[i][1] - 12)} textAnchor="middle" fontSize="12" fontWeight="600" fill={ragInk[t.rag]} fontFamily={GS_FONT}>{t.score.toFixed(1)}</text>
+            <text x={pts[i][0]} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--ink-3)" fontFamily={GS_FONT}>{GS_DAY(t.t)}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function GsExposureChart({ ts, ragColor }) {
+  const haveMoney = ts.some(t => t.impact_$m > 0);
+  const vals = ts.map(t => haveMoney ? t.impact_$m : t.likelihood * 100);
+  const fmt = v => haveMoney ? (v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`) : `${Math.round(v)}%`;
+  const W = 440, H = 230, padL = 14, padR = 14, padT = 26, padB = 30;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const max = Math.max(...vals, 1) * 1.1;
+  const slot = plotW / ts.length, bw = Math.min(54, slot * 0.6);
+  return (
+    <div className="gs-chart">
+      <div className="gs-chart-title">{haveMoney ? "Sales at risk" : "Chance it has happened"} <span>{haveMoney ? "(cumulative, by that day)" : "(by that day)"}</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={haveMoney ? "Sales at risk by day" : "Chance by day"}>
+        <line x1={padL} x2={W - padR} y1={padT + plotH} y2={padT + plotH} stroke="var(--line)" strokeWidth="1"/>
+        {ts.map((t, i) => {
+          const h = (vals[i] / max) * plotH, cx = padL + slot * (i + 0.5), top = padT + plotH - h;
+          return (
+            <g key={i}>
+              {h > 0 && <rect x={cx - bw / 2} y={top} width={bw} height={h} rx="3" fill={ragColor[t.rag]} opacity="0.85"/>}
+              <text x={cx} y={Math.max(12, top - 7)} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--ink-2)" fontFamily={GS_FONT}>{vals[i] > 0 ? fmt(vals[i]) : "—"}</text>
+              <text x={cx} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--ink-3)" fontFamily={GS_FONT}>{GS_DAY(t.t)}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// "Why this scenario, and why this size" — every input that moved the choice, grouped by where it came from
+function GsWhy({ sel, builtFrom }) {
+  if (sel.basis !== "evidence") {
+    return <div className="gs-why"><div className="gs-why-note">Nothing in this company's evidence, news or numbers points to any particular rare event yet, so the usual one for this industry is shown. It will change as the loop picks up new information.</div></div>;
+  }
+  return (
+    <div className="gs-why">
+      <div className="gs-why-title">Why this scenario was chosen for this company</div>
+      {(sel.factors || []).map(g => (
+        <div key={g.kind} className="gs-why-row">
+          <span className="gs-why-kind">{g.kind}</span>
+          <ul>{g.items.slice(0, 3).map((f, i) => <li key={i}>{f.text}</li>)}</ul>
+        </div>
+      ))}
+      {sel.severity && (
+        <div className="gs-why-row">
+          <span className="gs-why-kind">Size</span>
+          <ul>{sel.severity.why.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        </div>
+      )}
+      <div className="gs-why-foot">
+        Match score {sel.event_score}
+        {sel.runner_up ? <> · next closest: {sel.runner_up.name} ({sel.runner_up.score})</> : null}
+        {builtFrom && builtFrom.signals != null ? <> · {builtFrom.signals} news / regulatory / economic signals considered{builtFrom.live_economy ? "" : " (no live economic readings in this run)"}</> : null}
+      </div>
+    </div>
+  );
+}
+
 // ---------- GREY SWAN / AI GOVERNANCE — 90-day cascade timeline ----------
 function GreySwanCard({ data }) {
   const ragColor = { R: "var(--red)",       A: "var(--amber)",       G: "var(--green)" };
@@ -178,16 +364,6 @@ function GreySwanCard({ data }) {
   const ragSoft  = { R: "var(--red-soft)",  A: "var(--amber-soft)",  G: "var(--green-soft)" };
 
   const ts = data.timeline;
-  const maxScore = 25; // risk scores are on a 0–25 scale
-  const maxLik = Math.max(...ts.map(t => t.likelihood)) * 1.05;
-  const maxImp = Math.max(...ts.map(t => t.impact_$m)) * 1.05 || 1;
-
-  // SVG track
-  const W = 900, H = 130, padL = 40, padR = 24, padT = 18, padB = 32;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const xAt = (i) => padL + (plotW) * (i / (ts.length - 1));
-  const yScore = (s) => padT + plotH - (s / maxScore) * plotH;
 
   return (
     <div className="grey-swan">
@@ -213,13 +389,7 @@ function GreySwanCard({ data }) {
           )}
           <div className="gs-headline">{data.headline}</div>
           <div className="gs-desc">{data.description}</div>
-          {data.selection && (
-            <div className="gs-desc" style={{fontSize: 11.5, color: "var(--ink-3)", marginTop: 6}}>
-              {data.selection.basis === "evidence"
-                ? <>Picked because of evidence already in this company's own risk register (match score {data.selection.event_score}): {data.selection.drivers.slice(0, 3).map(d => `${d.label} [${d.source}]`).join("; ")}.</>
-                : "Nothing in the evidence points to any particular rare event yet, so the usual one for this industry is shown."}
-            </div>
-          )}
+          {data.selection && <GsWhy sel={data.selection} builtFrom={data.built_from}/>}
         </div>
         <div className="gs-head-r">
           <div className="gs-arc">
@@ -256,39 +426,10 @@ function GreySwanCard({ data }) {
         </div>
       </div>
 
-      {/* Score-over-time track */}
-      <div className="gs-track-wrap">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{width: "100%", height: 130, display: "block"}}>
-          <defs>
-            <linearGradient id="gs-band" x1="0" y1="1" x2="0" y2="0">
-              <stop offset="0%"    stopColor="var(--green)" stopOpacity="0.12"/>
-              <stop offset="50%"   stopColor="var(--amber)" stopOpacity="0.10"/>
-              <stop offset="100%"  stopColor="var(--red)"   stopOpacity="0.14"/>
-            </linearGradient>
-          </defs>
-          <rect x={padL} y={padT} width={plotW} height={plotH} fill="url(#gs-band)" rx="4"/>
-          {/* RAG bands — thresholds match ragOf(): RED ≥ 15, AMBER ≥ 9 */}
-          <line x1={padL} y1={yScore(15)} x2={W - padR} y2={yScore(15)} stroke="var(--red)" strokeWidth="0.6" strokeDasharray="3 3" opacity="0.55"/>
-          <line x1={padL} y1={yScore(9)}  x2={W - padR} y2={yScore(9)}  stroke="var(--amber)" strokeWidth="0.6" strokeDasharray="3 3" opacity="0.55"/>
-          {/* Y axis labels */}
-          <text x={padL - 6} y={yScore(15) + 3} textAnchor="end" fontSize="9" fill="var(--red-ink)" fontFamily="Geist Mono, monospace">15</text>
-          <text x={padL - 6} y={yScore(9)  + 3} textAnchor="end" fontSize="9" fill="var(--amber-ink)" fontFamily="Geist Mono, monospace">9</text>
-          <text x={padL - 6} y={yScore(0)  + 3} textAnchor="end" fontSize="9" fill="var(--ink-3)" fontFamily="Geist Mono, monospace">0</text>
-          {/* Score line */}
-          <polyline
-            points={ts.map((t, i) => `${xAt(i)},${yScore(t.score)}`).join(" ")}
-            fill="none" stroke="var(--ink)" strokeWidth="1.6" strokeLinejoin="round"/>
-          {/* Step markers */}
-          {ts.map((t, i) => (
-            <g key={i}>
-              <circle cx={xAt(i)} cy={yScore(t.score)} r="6" fill={ragColor[t.rag]} stroke="var(--surface)" strokeWidth="2"/>
-              <text x={xAt(i)} y={yScore(t.score) - 11} textAnchor="middle" fontSize="10" fill={ragInk[t.rag]}
-                    fontFamily="Geist Mono, monospace" fontWeight="500">{t.score.toFixed(1)}</text>
-              <text x={xAt(i)} y={H - 12} textAnchor="middle" fontSize="10" fill="var(--ink-3)"
-                    fontFamily="Geist Mono, monospace">{t.label}</text>
-            </g>
-          ))}
-        </svg>
+      {/* Two charts, drawn at their natural proportions (no stretching) */}
+      <div className="gs-charts">
+        <GsScoreChart ts={ts} ragColor={ragColor} ragInk={ragInk}/>
+        <GsExposureChart ts={ts} ragColor={ragColor}/>
       </div>
 
       {/* Timeline detail row */}

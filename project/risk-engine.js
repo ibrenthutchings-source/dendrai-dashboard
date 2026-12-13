@@ -652,38 +652,188 @@ window.RISK_ENGINE = (function () {
         "SEC staff comments move from questions to asking for a restatement analysis",
       ] },
   ];
-  GREY_SWAN_EVENTS['Industrial & Manufacturing'] = GREY_SWAN_EVENTS['Generic'];
-  GREY_SWAN_EVENTS['Retail & Consumer']           = GREY_SWAN_EVENTS['Generic'];
-  GREY_SWAN_EVENTS['Energy & Resources']          = GREY_SWAN_EVENTS['Generic'];
-  GREY_SWAN_EVENTS['Utilities']                   = GREY_SWAN_EVENTS['Generic'];
+  // ── Extra tail events, so more sectors have their own, and the pool can react to macro / regulatory news ──
+  const mk = (tx, name, description, catalysts) => ({ tx, name, description, catalysts });
+  GREY_SWAN_EVENTS['Semiconductors'].push(mk(['TX-REV', 'TX-STR'],
+    'Big customers pause AI chip spending and orders are cancelled',
+    'The few very large customers who buy most of our chips decide they have bought enough for now. Orders are pushed back or cancelled, our own stock piles up, and the price of what we hold falls. Sales drop much faster than our forecasts, which assume steady growth.',
+    ['Our biggest customers say they will spend less on data centres next year', 'Orders are cancelled or pushed back by more than one quarter', 'Chips pile up unsold in distributors\' warehouses', 'A competitor or a customer\'s own chip takes a large share of new orders']));
+  GREY_SWAN_EVENTS['Software & Cloud'].push(mk(['TX-REG', 'TX-CYB'],
+    'A privacy ruling or large fine limits how we can use customer data',
+    'A regulator or court finds that the way we collect or use customer data breaks privacy law. We have to change core features, pay a large fine and tell customers, and some customers stop buying while the changes are made.',
+    ['A data-protection regulator opens a formal case against us or a close rival', 'A court rules against a similar data practice', 'Large customers ask for new data-handling guarantees before they renew', 'A new privacy law takes effect sooner than planned']));
+  GREY_SWAN_EVENTS['Healthcare & Pharma'].push(mk(['TX-REG', 'TX-REV'],
+    'New drug-pricing rules cut the price of our best-selling products',
+    'Government price controls or a forced price negotiation sharply cut what we can charge for our top products, while rebate payments rise. Sales and margins fall together, long before any replacement product is ready.',
+    ['Our top product is named for a government price negotiation', 'Insurers and pharmacy managers demand bigger rebates', 'A new price-cap rule is proposed in Congress or by the health regulator', 'Prescriptions for our top product fall month after month']));
+  GREY_SWAN_EVENTS['Automotive OEM'].push(mk(['TX-OPS', 'TX-TRD'],
+    'Tariffs or a parts shortage stop our assembly lines',
+    'New tariffs, or a shortage of one key part, stop vehicles from being finished. Dealers run out of stock, costs jump and we cannot easily switch to other suppliers in time.',
+    ['New tariffs are announced on vehicles or parts we import', 'A key supplier warns it cannot deliver on time', 'Plants cut shifts because parts are missing', 'Dealer stock of our models falls below a month\'s supply']));
+  GREY_SWAN_EVENTS['Energy & Resources'] = [mk(['TX-REV', 'TX-MAC'],
+    'Oil and gas prices collapse and stay low',
+    'Prices for the fuels we sell fall sharply because of oversupply or weaker demand, and stay low for months. Sales and cash flow shrink, some of our reserves are no longer worth producing, and lenders ask for more security.',
+    ['Producer groups fail to agree on output cuts', 'Prices stay below our break-even cost for several weeks', 'Global demand forecasts are cut again', 'Lenders re-test the value of our reserves and ask for more security'])];
+  GREY_SWAN_EVENTS['Retail & Consumer'] = [mk(['TX-REV', 'TX-OPS'],
+    'Shoppers cut spending sharply and shelves fill with unsold stock',
+    'Households under pressure cut back on everything but essentials. Sales miss plans, stock builds up and has to be marked down, and cash is tied up in goods nobody is buying.',
+    ['Consumer confidence falls for several months in a row', 'Same-store sales turn negative', 'Stock grows faster than sales for two quarters', 'Competitors start deep discounting early'])];
+  GREY_SWAN_EVENTS['Industrial & Manufacturing'] = [mk(['TX-REV', 'TX-OPS'],
+    'Factory orders collapse and a key plant has to close',
+    'Customers cut orders at the same time as input costs rise. One of our main plants runs far below capacity, fixed costs are no longer covered and we face closure costs and job cuts.',
+    ['The manufacturing activity index stays below 50 for several months', 'Order backlog falls more than 20%', 'Key customers delay deliveries or cancel contracts', 'Input costs rise while we cannot pass them on'])];
+  GREY_SWAN_EVENTS['Utilities'] = [mk(['TX-OPS', 'TX-REG', 'TX-LIQ'],
+    'A wildfire, storm or grid failure creates a very large liability',
+    'A major disaster is traced to our equipment or operations. We face large claims and fines, regulators refuse to let us pass the costs on to customers, and our credit rating comes under pressure.',
+    ['Extreme-weather warnings across our service area', 'Equipment inspections find overdue repairs', 'The regulator opens an investigation into a past incident', 'Insurers refuse to renew cover or raise the price sharply'])];
+  ['Industrial & Manufacturing', 'Retail & Consumer', 'Energy & Resources', 'Utilities'].forEach(k => GREY_SWAN_EVENTS[k].push(...GREY_SWAN_EVENTS['Generic']));
+  GREY_SWAN_UNIVERSAL.push(
+    mk(['TX-REV', 'TX-MAC'],
+      'A recession cuts customer spending across the whole economy',
+      'The economy tips into recession. Customers delay purchases and cancel projects, payments come in slower, and our sales fall faster than our plans allow for.',
+      ['Several economic indicators turn down together', 'Unemployment rises for three months in a row', 'Customers ask for longer payment terms', 'Our own order book weakens before the official data does']),
+    mk(['TX-CAP', 'TX-LIQ', 'TX-MAC'],
+      'Interest rates stay high and borrowing becomes much more expensive',
+      'Interest rates stay high or rise further. Our interest bill grows, refinancing costs far more than planned, and spending we had counted on has to be cut to keep within our loan terms.',
+      ['The central bank signals further rate rises or no cuts', 'Our borrowing cost on new debt rises sharply', 'Debt due within 12 months is larger than our cash', 'A lender reviews our loan terms']));
+
+  // How each tail event is scored beyond the risk register:
+  //   kw    - words that, when found in filings / allegations / news / regulatory feeds, point to this event
+  //   macro - 0..1 how strongly a weak economy feeds it (uses live FRED readings when the loop fetched them)
+  //   sev   - share of a year's revenue at risk by day 90 before company-specific adjustments
+  //   vuln  - which company-specific ratio test makes this company more exposed
+  const GS_META = {
+    'Taiwan conflict cuts off our chip manufacturers':                        { kw: /taiwan|tsmc|foundry|single.source|geopolit|shipment|supply chain/i, macro: 0.2, sev: 0.40, vuln: 'supply' },
+    'Sweeping US–China export controls wipe out China sales':                 { kw: /export|bis\b|entity list|china|chinese|licen[cs]e|sanction|trade restrict|tariff/i, macro: 0.2, sev: 0.35, vuln: 'demand' },
+    'Big customers pause AI chip spending and orders are cancelled':          { kw: /capex|data cent|hyperscal|ai demand|order cancel|inventory (digestion|glut|correction)|customer concentration/i, macro: 0.5, sev: 0.38, vuln: 'demand' },
+    'Electric-vehicle demand collapses, leaving us with idle factories':      { kw: /\bev\b|electric vehicle|battery|charging|tax credit|lease residual/i, macro: 0.6, sev: 0.35, vuln: 'demand' },
+    'Tariffs or a parts shortage stop our assembly lines':                    { kw: /tariff|shortage|supplier|strike|recall|plant (shut|clos)/i, macro: 0.4, sev: 0.33, vuln: 'supply' },
+    'Major cloud outage or sudden AI ban hits our whole product':             { kw: /outage|downtime|cloud|\bai act\b|ai regulation|uptime|sla\b/i, macro: 0.2, sev: 0.30, vuln: null },
+    'A privacy ruling or large fine limits how we can use customer data':     { kw: /privacy|gdpr|data protection|ftc|consent|data breach|personal data/i, macro: 0.1, sev: 0.26, vuln: null },
+    'Credit losses spread across the whole portfolio at once':                { kw: /credit loss|delinquen|charge-?off|commercial real estate|regional bank|downgrade|deposit|non-?performing/i, macro: 0.9, sev: 0.30, vuln: 'funding' },
+    'FDA rejection or trial halt destroys the value of our main drug':        { kw: /\bfda\b|clinical|trial|complete response|patent|recall|warning letter/i, macro: 0.1, sev: 0.40, vuln: null },
+    'New drug-pricing rules cut the price of our best-selling products':      { kw: /drug pric|medicare|negotiat|rebate|price cap|inflation reduction/i, macro: 0.1, sev: 0.30, vuln: null },
+    'Oil and gas prices collapse and stay low':                               { kw: /oil price|crude|opec|natural gas|commodity|demand destruction|reserves/i, macro: 0.8, sev: 0.38, vuln: 'funding' },
+    'Shoppers cut spending sharply and shelves fill with unsold stock':       { kw: /consumer|retail sales|inventory|markdown|holiday|tariff|discount/i, macro: 0.9, sev: 0.30, vuln: 'demand' },
+    'Factory orders collapse and a key plant has to close':                   { kw: /\bpmi\b|orders|backlog|capacity|plant|strike|recall/i, macro: 0.8, sev: 0.32, vuln: 'demand' },
+    'A wildfire, storm or grid failure creates a very large liability':       { kw: /wildfire|storm|outage|grid|rate case|\bpuc\b|liabilit|hurricane/i, macro: 0.1, sev: 0.28, vuln: 'funding' },
+    'Regulator action forces changes to how we operate':                      { kw: /investigat|subpoena|\bsec\b|\bdoj\b|enforcement|consent decree|cease|probe|class action|whistleblow|allegation|fine\b|penalt/i, macro: 0.1, sev: 0.25, vuln: null },
+    'Ransomware attack takes core systems offline for weeks':                 { kw: /ransom|cyber|breach|malware|item 1\.05|incident|hack|vulnerabilit/i, macro: 0.1, sev: 0.25, vuln: null },
+    'Funding-market freeze leaves us unable to refinance':                    { kw: /refinanc|credit (line|facility)|covenant|downgrade|liquidity|debt matur|going concern|credit spread/i, macro: 0.6, sev: 0.22, vuln: 'funding' },
+    'Restatement and auditor resignation destroy trust in our reports':       { kw: /restat|material weakness|auditor|non-?reliance|item 4\.0[12]|\bnt 10|late filing|sec comment|internal control|accounting/i, macro: 0.1, sev: 0.25, vuln: 'reporting' },
+    'A recession cuts customer spending across the whole economy':            { kw: /recession|slowdown|contraction|layoff|unemployment|consumer (spending|confidence)|\bgdp\b|\bpmi\b/i, macro: 1.0, sev: 0.30, vuln: 'demand' },
+    'Interest rates stay high and borrowing becomes much more expensive':     { kw: /interest rate|rate hike|higher for longer|yield|inflation|borrowing cost|\bfed\b/i, macro: 0.8, sev: 0.24, vuln: 'funding' },
+  };
+  const GS_DEFAULT_META = { kw: null, macro: 0.3, sev: 0.30, vuln: null };
+
+  // Company-specific exposure from the ratios the loop already computed. Returns points (0..2.5) and why.
+  function gsVulnerability(kind, ratios) {
+    const why = []; let pts = 0;
+    const r = ratios || {};
+    const has = v => Number.isFinite(v);
+    if (kind === 'funding') {
+      if (has(r.cashRatio) && r.cashRatio < 0.05) { pts += 1.0; why.push('cash and securities are under 5% of assets'); }
+      if (has(r.fcfMargin) && r.fcfMargin < 0)    { pts += 1.0; why.push('the company is spending more cash than it generates'); }
+      if (has(r.zscore) && r.zscore <= 1.1)       { pts += 1.0; why.push('the Altman distress score is in the distress zone'); }
+      else if (has(r.zscore) && r.zscore <= 2.6)  { pts += 0.5; why.push('the Altman distress score is in the grey zone'); }
+    } else if (kind === 'reporting') {
+      if (has(r.mscore) && r.mscore > -1.78)      { pts += 2.0; why.push('the earnings-manipulation test is in its elevated band'); }
+      else if (has(r.mscore) && r.mscore > -2.22) { pts += 1.0; why.push('the earnings-manipulation test is in its grey zone'); }
+    } else if (kind === 'demand') {
+      if (has(r.revGrowth) && r.revGrowth < 0)    { pts += 1.5; why.push('sales are already shrinking'); }
+      else if (has(r.revGrowth) && r.revGrowth > 0.4) { pts += 1.0; why.push('sales have grown very fast, so there is more to lose if demand reverses'); }
+      if (has(r.grossMargin) && r.grossMargin < 0.25) { pts += 0.5; why.push('gross margins are thin'); }
+    } else if (kind === 'supply') {
+      if (has(r.grossMargin) && r.grossMargin < 0.30) { pts += 0.5; why.push('thin margins leave little room to absorb supply costs'); }
+      if (has(r.revGrowth) && r.revGrowth > 0.3)      { pts += 1.0; why.push('fast growth leans heavily on uninterrupted supply'); }
+    }
+    return { pts: Math.min(2.5, pts), why };
+  }
 
   // ── Build Grey Swan ─────────────────────────────────────────
-  function buildGreySwan(risks, ratios, ticker, industry) {
-    // Anchor = highest-velocity risk from the register the exogenous event would amplify.
-    // Velocity ≥ 3 risks are the primary auto-escalation candidates per loop recommendations.
-    // Only assessed risks reach here (categories with no evidence are never in `risks`).
+  function buildGreySwan(risks, ratios, ticker, industry, ctx) {
+    // The tail event is chosen, and sized, from everything the loop knows about THIS company:
+    //   1. register evidence (adverse evidence points in the categories the event would hit)
+    //   2. filings / allegations / enforcement text anywhere in the register matching the event's keywords
+    //   3. live news, regulatory-feed and economic-indicator signals from this run
+    //   4. company ratios (cash, cash burn, distress score, earnings-quality test, sales trend)
+    //   5. sector (events written for this industry get a small preference)
+    // Deterministic: same inputs, same result. Ties break on the best single category score, then list order.
+    const signals = (ctx && Array.isArray(ctx.signals) ? ctx.signals : []).filter(sg => sg && sg.relevance !== 'ambient');
     const byVel = [...risks].sort((a, b) => (b.velocity - a.velocity) || (b.score - a.score));
     const fallbackAnchor = byVel.find(r => r.velocity >= 3) || byVel.find(r => r.velocity >= 2) ||
                    byVel[0] || { id:'R-01', name:'Primary Risk', score:5.0, rag:'A', velocity:0 };
 
-    // Event selection is deterministic and evidence-driven: each candidate event (industry-specific
-    // plus the cross-industry ones) is scored by the adverse evidence points in the categories it
-    // would hit. Highest total wins; ties break on the best single category score, then list order.
-    // No adverse evidence in any linked category -> fall back to the first industry event.
     const pts = r => (r.evidence || []).reduce((t, e) => t + Math.max(0, e.points || 0), 0);
     const byId = Object.fromEntries(risks.map(r => [r.id, r]));
-    const pool = [...(GREY_SWAN_EVENTS[industry] || GREY_SWAN_EVENTS['Generic']), ...GREY_SWAN_UNIVERSAL];
+    const sectorEvents = GREY_SWAN_EVENTS[industry] || GREY_SWAN_EVENTS['Generic'];
+    const pool = [...sectorEvents, ...GREY_SWAN_UNIVERSAL.filter(u => !sectorEvents.includes(u))];
+
+    // Live economic backdrop: share of the fetched FRED indicators pointing to a slowdown (null if none fetched)
+    const fredSigs = signals.filter(sg => sg.src === 'FRED Macro');
+    const macroShare = fredSigs.length ? fredSigs.filter(sg => sg.delta === 'contractionary').length / fredSigs.length : null;
+    const relW = { company: 1.0, industry: 0.7, macro: 0.5 };
+    const allEvidence = risks.flatMap(r => (r.evidence || []).filter(e => e.points > 0).map(e => ({ r, e })));
+
     const ranked = pool.map((ev, order) => {
+      const meta = GS_META[ev.name] || GS_DEFAULT_META;
       const linked = (ev.tx || []).map(t => byId[t]).filter(Boolean);
-      return { ev, order, linked, total: linked.reduce((t, r) => t + pts(r), 0),
+      const regPts = linked.reduce((t, r) => t + pts(r), 0);
+      const factors = [];
+
+      // 2. keyword hits in evidence (filings, allegations, enforcement) of any assessed risk
+      let kwPts = 0; const kwHits = [];
+      if (meta.kw) allEvidence.forEach(({ r, e }) => {
+        if (meta.kw.test(`${e.label || ''} ${e.source || ''}`) && !linked.includes(r)) {
+          kwPts += Math.min(e.points, 2) * 0.5; kwHits.push(e);
+        }
+      });
+      kwPts = Math.min(kwPts, 2.5);
+      kwHits.slice(0, 2).forEach(e => factors.push({ kind: 'Filings & allegations', text: `${e.label}${e.source ? ` [${e.source}]` : ''}`, points: +(Math.min(e.points, 2) * 0.5).toFixed(2) }));
+
+      // 3. live signals (news, regulatory feeds)
+      let sigPts = 0; const sigHits = [];
+      if (meta.kw) signals.forEach(sg => {
+        if (sg.src === 'FRED Macro') return;
+        const text = `${sg.title || ''} ${sg.label || ''} ${sg.snippet || ''}`;
+        if (!meta.kw.test(text)) return;
+        const w = (relW[sg.relevance] ?? 0.4) * (1 + Math.min(Math.max(sg.velocity || 0, 0), 3) * 0.25) * 0.6;
+        sigPts += w; sigHits.push({ sg, w });
+      });
+      sigPts = Math.min(sigPts, 3);
+      sigHits.sort((a, b) => b.w - a.w).slice(0, 3).forEach(({ sg, w }) =>
+        factors.push({ kind: 'Regulatory & news', text: `${sg.title || sg.label}${sg.feedName || sg.src ? ` [${sg.feedName || sg.src}]` : ''}`, points: +w.toFixed(2) }));
+
+      // 3b. economic backdrop (live only)
+      let macroPts = 0;
+      if (macroShare != null && macroShare > 0 && meta.macro >= 0.3) {
+        macroPts = +(meta.macro * macroShare * 2.5).toFixed(2);
+        factors.push({ kind: 'Economy', text: `${fredSigs.filter(sg => sg.delta === 'contractionary').length} of ${fredSigs.length} economic indicators fetched for this run point to a slowdown, and this event feeds on a weak economy`, points: macroPts });
+      }
+
+      // 4. company exposure
+      const vul = gsVulnerability(meta.vuln, ratios);
+      if (vul.pts > 0) factors.push({ kind: 'Company', text: `Exposed because ${vul.why.join('; ')}`, points: +vul.pts.toFixed(2) });
+
+      const evidenceBase = regPts + kwPts + sigPts + macroPts;
+      // 5. sector preference: only breaks ties between events that already have some support
+      const sectorPts = sectorEvents.includes(ev) && (evidenceBase + vul.pts) > 0 ? 0.5 : 0;
+      if (sectorPts) factors.push({ kind: 'Sector', text: `A typical worst-case event for ${industry === 'Generic' ? 'a company like this' : industry + ' companies'}`, points: sectorPts });
+
+      return { ev, meta, order, linked, regPts, kwPts, sigPts, macroPts, vul, factors,
+               total: regPts + kwPts + sigPts + macroPts + vul.pts + sectorPts,
                top: linked.reduce((m, r) => Math.max(m, r.score), 0) };
     }).sort((a, b) => (b.total - a.total) || (b.top - a.top) || (a.order - b.order));
-    const pick = ranked[0].total > 0 ? ranked[0] : { ...ranked.find(x => x.ev === (GREY_SWAN_EVENTS[industry] || GREY_SWAN_EVENTS['Generic'])[0]), linked: [], total: 0 };
-    const event = pick.ev;
-    const evidenceDriven = pick.total > 0;
 
-    // Anchor = the highest-scoring assessed risk the event hits (so the cascade is coherent with
-    // the evidence); partner = the next one, else any other red / fast-moving risk.
+    const defaultEv = sectorEvents[0];
+    const pick = ranked[0].total > 0 ? ranked[0]
+      : { ...ranked.find(x => x.ev === defaultEv), linked: [], total: 0, regPts: 0, kwPts: 0, sigPts: 0, macroPts: 0, vul: { pts: 0, why: [] }, factors: [] };
+    const event = pick.ev;
+    const meta = pick.meta || GS_DEFAULT_META;
+    const evidenceDriven = pick.total > 0;
+    const runnerUp = ranked.find(x => x.ev !== event && x.total > 0);
+
+    // Anchor = highest-scoring assessed risk the event hits; partner = next one, else any red / fast one.
     const hit = [...pick.linked].sort((a, b) => (b.score - a.score) || (b.velocity - a.velocity));
     const anchor = hit[0] || fallbackAnchor;
     const partner = hit[1] ||
@@ -693,29 +843,44 @@ window.RISK_ENGINE = (function () {
     const drivers = hit.flatMap(r => (r.evidence || []).filter(e => e.points > 0)
                          .map(e => ({ risk: r.name, label: e.label, source: e.source, points: e.points })))
                        .sort((a, b) => b.points - a.points).slice(0, 4);
+    drivers.slice(0, 3).forEach(d => pick.factors.unshift({ kind: 'Risk register', text: `${d.risk.split('—')[0].trim()}: ${d.label}${d.source ? ` [${d.source}]` : ''}`, points: d.points }));
 
-    // Revenue impact: grey swan exceeds Bear scenario (-18%) by design.
-    // T+30: ~10% | T+60: ~22% | T+90: ~35% of annual revenue
-    // No revenue figure -> no dollar estimate. Never substitute a placeholder company size:
-    // a made-up $2B base showed ~$700M "at risk" for a company with $100B+ of sales.
+    // Severity: starts from the event's own typical size, then scales with how exposed THIS company is
+    // and how weak the economy is. Always above the Bear case (18% of a year's revenue).
+    const pressure = Math.min(1, pick.total / 12);                       // 0..1: how strongly the evidence points here
+    const sevWhy = [`Typical size for this kind of event: about ${Math.round(meta.sev * 100)}% of a year's revenue`];
+    let sevFrac = meta.sev;
+    if (pick.vul.pts > 0) { sevFrac += (pick.vul.pts / 2.5) * 0.10; sevWhy.push(`Larger because ${pick.vul.why.join('; ')}`); }
+    if (macroShare != null && meta.macro >= 0.5 && macroShare >= 0.5) { sevFrac += 0.05; sevWhy.push('Larger because most economic indicators point to a slowdown'); }
+    sevFrac = Math.min(0.55, Math.max(0.22, sevFrac));
+    const p90 = Math.round(sevFrac * 100), p30 = Math.round(sevFrac * 29), p60 = Math.round(sevFrac * 63);
+
+    // Dollar estimate only with a real revenue figure (never a placeholder company size)
     const annRevM = Number.isFinite(ratios.rev) && ratios.rev > 0 ? ratios.rev / 1e6 : null;
     const haveRev = annRevM != null;
     const fmtM    = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`;
-    const imp30   = haveRev ? Math.round(annRevM * 0.10) : 0;
-    const imp60   = haveRev ? Math.round(annRevM * 0.22) : 0;
-    const imp90   = haveRev ? Math.round(annRevM * 0.35) : 0;
-    const bearImp = haveRev ? Math.round(annRevM * 0.18) : 0; // for "exceeds Bear by $X" messaging
+    const imp30   = haveRev ? Math.round(annRevM * sevFrac * 0.29) : 0;
+    const imp60   = haveRev ? Math.round(annRevM * sevFrac * 0.63) : 0;
+    const imp90   = haveRev ? Math.round(annRevM * sevFrac) : 0;
+    const bearImp = haveRev ? Math.round(annRevM * 0.18) : 0;
+    const overBear = p90 - 18;
 
-    // Risk score arc: the exogenous event starts GREEN (not in the register = unrecognised).
-    // It MUST reach RED by T+90. Fixed arc keeps the progression consistent regardless of
-    // what the anchor risk's current score happens to be.
+    // Score arc: starts GREEN (not in the register = unrecognised) and always ends RED; how far into red
+    // and how likely depend on how strongly the evidence points to this event.
     const ragAt  = s => s >= 15 ? 'R' : s >= 9 ? 'A' : 'G';
-    const gsStart = 4.5;  // unrecognised exogenous event — GREEN
-    const gs30    = 9.5;  // signal detected — crosses into AMBER
-    const gs60    = 13.5; // cascade active — high AMBER
-    const gsEnd   = 18.0; // systemic — solidly RED
+    const gsStart = 4.5;
+    const gsEnd   = +(15.5 + pressure * 4.5).toFixed(1);
+    const gs30    = +Math.max(9.2, gsStart + (gsEnd - gsStart) * 0.45).toFixed(1);
+    const gs60    = +Math.max(gs30 + 2, gsStart + (gsEnd - gsStart) * 0.75).toFixed(1);
+    const likeEnd = +(0.15 + pressure * 0.25).toFixed(2);
+    const lik = [0.05, +(likeEnd * 0.4).toFixed(2), +(likeEnd * 0.73).toFixed(2), likeEnd];
+    const probability = pressure >= 0.6 ? 'MEDIUM · evidence is building' : pressure >= 0.25 ? 'LOW-MEDIUM · some evidence' : 'LOW · plausible';
 
     const anchorVelStr = anchor.velocity > 0 ? `+${anchor.velocity}` : `${anchor.velocity}`;
+    const short = x => x?.split('—')[0].trim();
+
+    const factorKinds = ['Risk register', 'Filings & allegations', 'Regulatory & news', 'Economy', 'Company', 'Sector'];
+    const factors = factorKinds.map(k => ({ kind: k, items: pick.factors.filter(f => f.kind === k) })).filter(g => g.items.length);
 
     return {
       id: 'grey-swan-gs',
@@ -724,53 +889,58 @@ window.RISK_ENGINE = (function () {
       starting_rag: 'G', starting_score: gsStart,
       ending_rag: 'R', ending_score: gsEnd,
       peak_impact_m: imp90,
-      revenue_impact_pct: -35,
-      probability: 'LOW · plausible',
-      // Provenance: the scenario is derived from the register it was built from and only
-      // changes when a loop is re-run, so say when and from what.
+      revenue_impact_pct: -p90,
+      probability,
       as_of: new Date().toISOString(),
-      built_from: { assessed_risks: risks.length, anchor_score: anchor.score },
-      selection: evidenceDriven
-        ? { basis: 'evidence', event_score: +pick.total.toFixed(2), categories: (event.tx || []), drivers }
-        : { basis: 'default', event_score: 0, categories: (event.tx || []), drivers: [] },
-      headline: `${event.name.split('—')[0].trim()} would push ${anchor.name?.split('—')[0].trim()} (now ${anchor.score} out of 25, moving ${anchorVelStr}) into a company-wide crisis`,
+      built_from: { assessed_risks: risks.length, anchor_score: anchor.score,
+                    signals: signals.length, live_economy: macroShare != null },
+      selection: {
+        basis: evidenceDriven ? 'evidence' : 'default',
+        event_score: +pick.total.toFixed(2),
+        categories: (event.tx || []),
+        drivers: evidenceDriven ? drivers : [],
+        factors: evidenceDriven ? factors : [],
+        severity: { pct: p90, why: sevWhy },
+        runner_up: runnerUp ? { name: runnerUp.ev.name, score: +runnerUp.total.toFixed(2) } : null,
+      },
+      headline: `${short(event.name)} would push ${short(anchor.name)} (now ${anchor.score} out of 25, moving ${anchorVelStr}) into a company-wide crisis`,
       description: event.description,
       catalysts: event.catalysts,
       impacts_at_max: [
         haveRev
-          ? `By day 90 about ${fmtM(imp90)} of revenue is at risk (roughly 35% of a year's revenue, about ${fmtM(imp90 - bearImp)} more than the Bear scenario)`
-          : 'By day 90 roughly 35% of a year\'s revenue is at risk, about 17 percentage points more than the Bear scenario (no revenue figure is on file, so no dollar amount is shown)',
-        `${anchor.name?.split('—')[0].trim()} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25 under outside pressure`,
-        `${partner.name?.split('—')[0].trim()} gets hit as well as the problem spreads, so two risks go wrong together`,
+          ? `By day 90 about ${fmtM(imp90)} of revenue is at risk (roughly ${p90}% of a year's revenue, about ${fmtM(imp90 - bearImp)} more than the Bear scenario)`
+          : `By day 90 roughly ${p90}% of a year's revenue is at risk, about ${overBear} percentage points more than the Bear scenario (no revenue figure is on file, so no dollar amount is shown)`,
+        `${short(anchor.name)} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25 under outside pressure`,
+        `${short(partner.name)} gets hit as well as the problem spreads, so two risks go wrong together`,
         'Crisis management, talks with regulators and updates to investors all have to happen at the same time',
       ],
       early_warnings: [
-        `${anchor.name?.split('—')[0].trim()} starts rising faster than 2.5 points per period, the level at which this scenario is escalated automatically`,
-        `News and regulator feeds mention "${event.name.split('—')[0].trim()}" more and more often`,
+        `${short(anchor.name)} starts rising faster than 2.5 points per period, the level at which this scenario is escalated automatically`,
+        `News and regulator feeds mention "${short(event.name)}" more and more often`,
         `A related early-warning indicator reaches 80% of its internal-audit alert level within 21 days`,
         `The fix-it plan for this risk falls more than 30 days behind schedule`,
       ],
       mitigations: [
-        `Test how ${anchor.name?.split('—')[0].trim()} holds up if revenue falls 35%, before the next review cycle`,
-        `Commission a detailed, custom scenario for "${event.name.split('—')[0].trim()}"`,
+        `Test how ${short(anchor.name)} holds up if revenue falls ${p90}%, before the next review cycle`,
+        `Commission a detailed, custom scenario for "${short(event.name)}"`,
         `Set an alert at a speed of 2.5 so that risks like this move to monthly review automatically`,
         `Bring in a specialist adviser straight away if any of the warning signs above appears`,
       ],
       timeline: [
-        { t:'T+0',  label:'Not yet on the radar', score:gsStart, rag:ragAt(gsStart), likelihood:0.05, impact_$m:0,
-          impact:`${event.name.split('—')[0].trim()} — an outside event that is not yet in the risk register`,
-          signals:[`Score ${gsStart} of 25`,'Not covered by any current scenario',`${anchor.name?.split('—')[0].trim()} moving ${anchorVelStr}`],
+        { t:'T+0',  label:'Not yet on the radar', score:gsStart, rag:ragAt(gsStart), likelihood:lik[0], impact_$m:0,
+          impact:`${short(event.name)} — an outside event that is not yet in the risk register`,
+          signals:[`Score ${gsStart} of 25`,'Not covered by any current scenario',`${short(anchor.name)} moving ${anchorVelStr}`],
           action:'Name an owner for this scenario and start watching for outside warning signs' },
-        { t:'T+30', label:'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:0.12, impact_$m:imp30,
-          impact:`The first warning sign is confirmed; ${haveRev ? 'about ' + fmtM(imp30) + ' of revenue (roughly 10% of a year)' : 'roughly 10% of a year\'s revenue'} is at risk and an early-warning indicator is at 80% of its alert level`,
+        { t:'T+30', label:'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:lik[1], impact_$m:imp30,
+          impact:`The first warning sign is confirmed; ${haveRev ? 'about ' + fmtM(imp30) + ` of revenue (roughly ${p30}% of a year)` : `roughly ${p30}% of a year's revenue`} is at risk and an early-warning indicator is at 80% of its alert level`,
           signals:[`Score ${gs30} of 25`,'First warning sign seen','Early-warning alert raised'],
           action:'Hold an urgent review, tell the audit committee and speed up the fix-it plan' },
-        { t:'T+60', label:'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:0.22, impact_$m:imp60,
-          impact:`${partner.name?.split('—')[0].trim()} is hit too; ${haveRev ? 'about ' + fmtM(imp60) + ' (roughly 22% of a year)' : 'roughly 22% of a year\'s revenue'} is at risk and two risks are now going wrong together`,
+        { t:'T+60', label:'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:lik[2], impact_$m:imp60,
+          impact:`${short(partner.name)} is hit too; ${haveRev ? 'about ' + fmtM(imp60) + ` (roughly ${p60}% of a year)` : `roughly ${p60}% of a year's revenue`} is at risk and two risks are now going wrong together`,
           signals:[`Score ${gs60} of 25`,'Two risks active together','Revenue outlook under review'],
           action:'Bring in an outside specialist, brief the Board and start the crisis plan' },
-        { t:'T+90', label:'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:0.30, impact_$m:imp90,
-          impact:`The risk has fully played out: ${haveRev ? 'about ' + fmtM(imp90) + ' of revenue (35% of a year)' : '35% of a year\'s revenue'} is at risk, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : 'about 17 percentage points more'} than the Bear scenario`,
+        { t:'T+90', label:'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:lik[3], impact_$m:imp90,
+          impact:`The risk has fully played out: ${haveRev ? 'about ' + fmtM(imp90) + ` of revenue (${p90}% of a year)` : `${p90}% of a year's revenue`} is at risk, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : `about ${overBear} percentage points more`} than the Bear scenario`,
           signals:[`Score ${gsEnd} of 25`,'Material finding','Crisis plan running'],
           action:'Put a formal recovery plan in place, update investors and work with regulators' },
       ],
@@ -1792,7 +1962,8 @@ window.RISK_ENGINE = (function () {
   // rebuilt from it — otherwise objectives, MAPs, scenarios, the grey-swan
   // cascade, risk flow, personas and the loop view silently describe an
   // earlier register than the one on screen.
-  function refreshForRisks(profile, risks, ticker, industryLabel) {
+  function refreshForRisks(profile, risks, ticker, industryLabel, swanContext) {
+    const ctx = swanContext || profile?.swanContext || null;
     const industry = normalizeIndustry(industryLabel || profile?.entity?.focus || 'Generic');
     const ratios = profile.ratios || {};
     const objectives = buildObjectives(risks, industry);
@@ -1804,7 +1975,8 @@ window.RISK_ENGINE = (function () {
       closure: buildClosure(risks), loop: buildLoop(risks),
       riskFlow: buildRiskFlow(risks, industry, maps),
       personas: buildPersonas(risks, ticker),
-      greySwan: buildGreySwan(risks, ratios, ticker, industry),
+      greySwan: buildGreySwan(risks, ratios, ticker, industry, ctx),
+      swanContext: ctx,
       reverseStress: buildReverseStressTest(risks, ratios, ticker, industry),
       governanceScenario: buildGovernanceScenario(risks, ratios, ticker, industry),
       multiFactorStress: buildMultiFactorStress(risks, ratios, ticker, industry),

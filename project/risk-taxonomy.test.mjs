@@ -177,5 +177,25 @@ console.log("peer-evidence tests passed");
   assert.equal(none.selection.basis, "default");
   assert.ok(none.name && none.risk_id, "still returns a usable scenario");
   assert.ok(!/R-0\d/.test(JSON.stringify(R.buildGreySwan(R.scoreTaxonomy([{ "TX-TRD": [ev(1)] }]).risks, { rev: 1e9 }, "T", "Semiconductors"))), "no stale R-0x ids in the prose");
+  // Loop context: live news / regulatory signals, economic readings and company ratios move the choice and the size
+  const gsx = (maps, ratios, ctx, industry = 'Generic') => R.buildGreySwan(R.scoreTaxonomy([maps]).risks, { rev: 5e9, ...ratios }, 'TST', industry, ctx);
+  const sig = (title, relevance = 'company', velocity = 3) => ({ src: 'Compliance RSS', title, relevance, velocity, feedName: 'BIS' });
+  const news = gsx({ 'TX-PRF': [ev(0)] }, {}, { signals: [sig('BIS adds Chinese chip firms to entity list, new export licence rules'), sig('Export restrictions on China tighten')] }, 'Semiconductors');
+  assert.match(news.name, /export controls/i, 'regulatory news alone can select the event');
+  assert.equal(news.selection.basis, 'evidence');
+  assert.ok(news.selection.factors.some(g => g.kind === 'Regulatory & news'), 'the news that drove it is cited');
+  const ambient = gsx({ 'TX-PRF': [ev(0)] }, {}, { signals: [{ ...sig('export controls china'), relevance: 'ambient' }] }, 'Semiconductors');
+  assert.equal(ambient.selection.basis, 'default', 'ambient news carries no weight');
+  const weakBooks = gsx({ 'TX-PRF': [ev(0)] }, { mscore: -1.0 }, null, 'Retail & Consumer');
+  assert.match(weakBooks.name, /restatement/i, 'an elevated earnings-manipulation score points to the reporting event');
+  assert.ok(weakBooks.selection.factors.some(g => g.kind === 'Company'));
+  const fred = (dir, n) => Array.from({ length: n }, () => ({ src: 'FRED Macro', title: 'x', delta: dir, velocity: 2 }));
+  const slow = gsx({ 'TX-REV': [ev(0.8)], 'TX-MAC': [ev(0.5)] }, { revGrowth: -0.05 }, { signals: fred('contractionary', 4) });
+  const calm = gsx({ 'TX-REV': [ev(0.8)], 'TX-MAC': [ev(0.5)] }, { revGrowth: 0.1 }, { signals: fred('expansionary', 4) });
+  assert.match(slow.name, /recession/i);
+  assert.ok(-slow.revenue_impact_pct > -calm.revenue_impact_pct, 'a weaker company in a weaker economy gets the larger hit');
+  assert.ok(slow.ending_score >= calm.ending_score && slow.timeline[3].likelihood >= calm.timeline[3].likelihood);
+  assert.ok(-slow.revenue_impact_pct > 18, 'always larger than the Bear case');
+  assert.ok(slow.timeline[1].score >= 9 && slow.timeline[2].score > slow.timeline[1].score && slow.timeline[3].score > slow.timeline[2].score, 'arc rises');
   console.log("grey swan tests passed");
 }
