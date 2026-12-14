@@ -85,7 +85,7 @@ def _draft_issue(event: dict) -> tuple[str, str]:
     )
     try:
         text, _stop = claude_client.complete_text_meta(
-            _SYSTEM_PROMPT, user, label="remediation_issue_draft", effort="low", max_tokens=1200,
+            _SYSTEM_PROMPT, user, label="remediation_issue_draft", model=claude_client.FAST_MODEL, effort="low", max_tokens=1200,
         )
         if "TITLE:" in text and "BODY:" in text:
             title = text.split("TITLE:", 1)[1].split("BODY:", 1)[0].strip()

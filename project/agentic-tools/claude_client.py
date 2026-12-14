@@ -54,6 +54,12 @@ MODEL = os.environ.get("DENDRAI_CLAUDE_MODEL", "claude-sonnet-4-6")
 # one is eventually retired too.
 FALLBACK_MODEL = os.environ.get("DENDRAI_CLAUDE_FALLBACK_MODEL", "claude-sonnet-4-5")
 
+# Cheaper tier for narrow classification / extraction / short-drafting calls whose
+# output is small and structured (about 1/3 the per-token price of Sonnet). Callers opt
+# in with model=claude_client.FAST_MODEL. Set DENDRAI_CLAUDE_FAST_MODEL to the same value
+# as DENDRAI_CLAUDE_MODEL to turn the tiering off without a code change.
+FAST_MODEL = os.environ.get("DENDRAI_CLAUDE_FAST_MODEL", "claude-haiku-4-5")
+
 _client: Optional["anthropic.Anthropic"] = None
 _checked = False
 
@@ -117,9 +123,23 @@ def get_model_status() -> dict:
 # Internal helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _system_blocks(system: str) -> list:
-    """Cache the (stable) system prompt prefix so repeated calls read the cache."""
-    return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+# Below roughly 1-4k tokens (the minimum differs by model) the API silently ignores
+# a cache breakpoint, so on a short single-shot prompt the marker is dead weight.
+# Above it, the marker costs a 25% write premium that only pays off if the same
+# prefix is re-sent within the 5-minute TTL. Override with DENDRAI_CACHE_MIN_CHARS.
+_CACHE_MIN_CHARS = int(os.environ.get("DENDRAI_CACHE_MIN_CHARS", "5000"))
+
+
+def _system_blocks(system: str, *, always: bool = False) -> list:
+    """System prompt as content blocks, with a cache breakpoint when it can help.
+
+    always=True is for tool loops: there the breakpoint also covers the (large)
+    tool definitions that precede the system prompt in the cached prefix, so it
+    pays off even when the system text itself is short."""
+    block = {"type": "text", "text": system}
+    if always or len(system) >= _CACHE_MIN_CHARS:
+        block["cache_control"] = {"type": "ephemeral"}
+    return [block]
 
 
 def _create_message(client: "anthropic.Anthropic", **kwargs) -> Any:
@@ -165,6 +185,68 @@ def _create_message(client: "anthropic.Anthropic", **kwargs) -> Any:
         kwargs["model"] = FALLBACK_MODEL
         with client.messages.stream(**kwargs) as stream:
             return stream.get_final_message()
+
+
+# Every tool result is re-sent on every later iteration of a loop (at the cached
+# read rate if caching works, full price if not), so one oversized result is paid
+# for ~N times. 12k chars is ~3k tokens: enough for a ratio table or a filing
+# excerpt, not enough for a raw filing dump. Override: DENDRAI_TOOL_RESULT_MAX_CHARS.
+_TOOL_RESULT_MAX_CHARS = int(os.environ.get("DENDRAI_TOOL_RESULT_MAX_CHARS", "12000"))
+
+
+def _tool_result_text(output: Any, name: str, tool_input: dict, seen: dict) -> str:
+    """Serialize a tool output for the model: capped, and de-duplicated within one
+    loop (an identical repeat call returns a short pointer instead of paying for
+    the same payload again)."""
+    key = (name, json.dumps(tool_input, sort_keys=True, default=str))
+    if key in seen:
+        return json.dumps({"note": "Identical call already made earlier in this "
+                                   "investigation; reuse that earlier result."})
+    text = json.dumps(output, default=str)
+    seen[key] = True
+    if len(text) > _TOOL_RESULT_MAX_CHARS:
+        text = (text[:_TOOL_RESULT_MAX_CHARS]
+                + f"… [truncated {len(text) - _TOOL_RESULT_MAX_CHARS} of {len(text)} chars to save tokens; "
+                  "call again with narrower inputs if you need the rest]")
+    return text
+
+
+
+class BudgetExceeded(RuntimeError):
+    """The calling user has used up their daily AI budget (DENDRAI_DAILY_USER_BUDGET_USD)."""
+
+
+_budget_memo: dict = {}   # user_id -> (checked_at, spend_usd); keeps this off the hot path
+
+
+def _check_budget(caller: Optional[dict]) -> None:
+    """Optional guardrail: refuse a new call once the authenticated user has spent
+    DENDRAI_DAILY_USER_BUDGET_USD today. Off by default (unset/0). Fails open -
+    an accounting problem must never block the product."""
+    try:
+        limit = float(os.environ.get("DENDRAI_DAILY_USER_BUDGET_USD", "0") or 0)
+    except ValueError:
+        return
+    uid = (caller or {}).get("id")
+    if limit <= 0 or uid is None or not _HAS_COST:
+        return
+    now = time.time()
+    hit = _budget_memo.get(uid)
+    if hit is None or now - hit[0] > 60:
+        try:
+            import db
+            if not db.is_available():
+                return
+            hit = (now, db.get_user_spend_today(uid))
+            _budget_memo[uid] = hit
+        except Exception as exc:
+            logger.debug("budget check skipped: %s", exc)
+            return
+    if hit[1] >= limit:
+        raise BudgetExceeded(
+            f"Daily AI budget of ${limit:.2f} reached (${hit[1]:.2f} used today). "
+            "It resets at 00:00 UTC; an administrator can raise DENDRAI_DAILY_USER_BUDGET_USD."
+        )
 
 
 def _thinking_kwargs(model: str, effort: str) -> dict:
@@ -218,7 +300,8 @@ def _extract_json(text: str) -> Any:
 
 
 def record_usage(in_tok: int, out_tok: int, cache_read: int, cache_write: int,
-                  label: str, model: str, caller: Optional[dict] = None) -> None:
+                  label: str, model: str, caller: Optional[dict] = None,
+                  cost_multiplier: float = 1.0) -> None:
     """
     Best-effort token-cost accounting into the token_usage_* tables, from
     already-extracted usage numbers. Public so callers that don't go through
@@ -240,7 +323,7 @@ def record_usage(in_tok: int, out_tok: int, cache_read: int, cache_write: int,
         try:
             cost_usd = token_cost_tool.calculate_cost(
                 model, in_tok, out_tok, cache_read, cache_write,
-            ).total_cost_usd
+            ).total_cost_usd * cost_multiplier   # 0.5 for Message Batches
         except Exception:
             pass  # unknown model in pricing catalog — record tokens without cost
         session_id = db.upsert_token_session("dendrai-agentic")
@@ -305,6 +388,7 @@ def complete_json(
     API to constrain the output to it; if the running SDK/model rejects the
     constraint we fall back to instructing JSON in the prompt and parsing it out.
     """
+    _check_budget(caller)
     client = get_client()
     if client is None:
         raise RuntimeError("Claude client unavailable (set ANTHROPIC_API_KEY)")
@@ -320,7 +404,7 @@ def complete_json(
 
     def _call(extra: dict) -> Any:
         kwargs = dict(base)
-        oc = dict(kwargs["output_config"])
+        oc = dict(kwargs.get("output_config") or {})  # absent for models without thinking (Haiku)
         oc.update(extra)
         kwargs["output_config"] = oc
         return _create_message(client, **kwargs)
@@ -386,6 +470,7 @@ def complete_text_meta(
 
     Returns (text, stop_reason). stop_reason == "max_tokens" means truncated.
     """
+    _check_budget(caller)
     client = get_client()
     if client is None:
         raise RuntimeError("Claude client unavailable (set ANTHROPIC_API_KEY)")
@@ -426,6 +511,7 @@ def run_tool_loop(
     Returns: {"final_text", "tool_calls": [...], "iterations", "stopped"}.
     `tools` schemas are stable and cached alongside the system prompt.
     """
+    _check_budget(caller)
     client = get_client()
     if client is None:
         raise RuntimeError("Claude client unavailable (set ANTHROPIC_API_KEY)")
@@ -440,6 +526,7 @@ def run_tool_loop(
     tool_calls: list[dict] = []
     iterations = 0
     stopped = "max_iterations"
+    seen_calls: dict = {}
 
     while iterations < max_iterations:
         iterations += 1
@@ -448,7 +535,7 @@ def run_tool_loop(
             model=model,
             max_tokens=max_tokens,
             **_thinking_kwargs(model, effort),
-            system=_system_blocks(system),
+            system=_system_blocks(system, always=True),
             tools=cached_tools,
             messages=messages,
         )
@@ -481,7 +568,7 @@ def run_tool_loop(
             results.append({
                 "type": "tool_result",
                 "tool_use_id": block.id,
-                "content": json.dumps(output, default=str)[:60_000],
+                "content": _tool_result_text(output, name, tool_input, seen_calls),
                 "is_error": is_error,
             })
         # Cache the conversation history up to this point so the next iteration
@@ -535,6 +622,11 @@ def run_tool_loop_streaming(
       {"type": "error",       "message": str}
     """
     import json as _json
+    try:
+        _check_budget(caller)
+    except BudgetExceeded as exc:
+        yield {"type": "error", "message": str(exc)}
+        return
     client = get_client()
     if client is None:
         yield {"type": "error", "message": "Claude client unavailable (set ANTHROPIC_API_KEY)"}
@@ -549,6 +641,7 @@ def run_tool_loop_streaming(
     tool_calls: list[dict] = []
     iterations = 0
     stopped = "max_iterations"
+    seen_calls: dict = {}
 
     while iterations < max_iterations:
         iterations += 1
@@ -558,7 +651,7 @@ def run_tool_loop_streaming(
                 model=model,
                 max_tokens=max_tokens,
                 **_thinking_kwargs(model, effort),
-                system=_system_blocks(system),
+                system=_system_blocks(system, always=True),
                 tools=cached_tools,
                 messages=messages,
             )
@@ -598,7 +691,7 @@ def run_tool_loop_streaming(
             results.append({
                 "type": "tool_result",
                 "tool_use_id": block.id,
-                "content": _json.dumps(output, default=str)[:60_000],
+                "content": _tool_result_text(output, name, tool_input, seen_calls),
                 "is_error": is_error,
             })
         # Cache the conversation history up to this point so the next iteration

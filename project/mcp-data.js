@@ -37,6 +37,36 @@ window.MCP = (function () {
 
   function _postAi(path, body) { return _post(path, body, AI_TIMEOUT_MS); }
 
+  /**
+   * Long Claude calls: submit as a background job, then poll its status.
+   * Polling reads one database row on the server and never calls Claude, so it
+   * costs no tokens. Identical submissions while one is running attach to the same
+   * job (no double spend from a double-click or a second tab). Falls back to the
+   * old single blocking request when the server has no job support (404) or no
+   * database (503), so nothing breaks against an older backend.
+   */
+  async function _runAiJob(kind, body, syncPath) {
+    let sub;
+    try {
+      sub = await _post('/ai/jobs/' + kind, body, TIMEOUT_MS);
+    } catch (e) {
+      if (/ — (404|503)\b/.test(String(e.message))) return _postAi(syncPath, body);
+      throw e;
+    }
+    const deadline = Date.now() + 20 * 60_000;
+    let delay = 2000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, delay));
+      delay = Math.min(delay * 1.4, 6000);        // 2s, 2.8s, ... capped at 6s
+      const job = await _get('/ai/jobs/' + sub.job_id);
+      if (job.status === 'done') return job.result;
+      if (job.status === 'error') {
+        throw new Error(`MCP ${syncPath}: ${job.error_status || 500} — ${job.error || 'job failed'}`);
+      }
+    }
+    throw new Error(`MCP ${syncPath}: timed out waiting for the background job (still running on the server — reopen to see the result)`);
+  }
+
   async function _put(path, body, timeoutMs = TIMEOUT_MS) {
     const res = await fetch(BASE + path, {
       method: 'PUT',
@@ -730,7 +760,7 @@ window.MCP = (function () {
   /** #1b — Draft a Rego module from a plain-language policy narrative (e.g. one
    *  pulled in via the Policy-as-Code GitHub "Sync Now" button). Returns { rego_content }. */
   function aiDraftRego(process, narrative) {
-    return _postAi('/ai/pac/draft-rego', { process, narrative });
+    return _runAiJob('pac-draft-rego', { process, narrative }, '/ai/pac/draft-rego');
   }
 
   /** #3 — Item 1A / proxy narrative analysis. Returns emerging_risks, yoy_changes, summary. */
@@ -758,7 +788,7 @@ window.MCP = (function () {
 
   /** #4 — Full markdown audit report. Returns { markdown }. */
   function aiAuditReport(ticker, { risks = [], objectives = [], maps = [], loop = {} } = {}, runId = null) {
-    return _postAi('/ai/audit-report', { ticker, run_id: runId, risks, objectives, maps, loop });
+    return _runAiJob('audit-report', { ticker, run_id: runId, risks, objectives, maps, loop }, '/ai/audit-report');
   }
 
   /** #1 — Tool-use investigation agent. Returns { final_text, tool_calls, iterations }. */
@@ -773,7 +803,7 @@ window.MCP = (function () {
    *           synthesis: {headline, convergent_findings, divergent_findings} }.
    */
   function agentInvestigateCouncil(ticker, focus = '', runId = null) {
-    return _postAi('/agent/investigate/council', { ticker, run_id: runId, focus });
+    return _runAiJob('investigate-council', { ticker, run_id: runId, focus }, '/agent/investigate/council');
   }
 
   /**

@@ -128,6 +128,8 @@ import control_plane
 import manual_financials_tool
 
 import ai_endpoints
+import ai_jobs
+import ai_batch
 import chat_endpoint
 import claude_client
 import peer_intel
@@ -472,6 +474,7 @@ async def lifespan(application: FastAPI):
         _pac_auto_sync_sweep_task = None
         _itsm_sla_sweep_task = None
         _map_detection_sweep_task = None
+        _ai_batch_task = None
         _loop_schedule_sweep_task = None
         _infra_asset_sweep_task = None
         _vulnerability_sweep_task = None
@@ -510,6 +513,7 @@ async def lifespan(application: FastAPI):
                 asyncio.create_task(_multi_tenant_loop(pac_auto_sync_sweep.sweep_once, pac_auto_sync_sweep._TICK_S, "PaC auto-sync sweep")),
                 asyncio.create_task(_multi_tenant_loop(itsm_sla_sweep.sweep_once, itsm_sla_sweep._TICK_S, "ITSM SLA breach sweep")),
                 asyncio.create_task(_multi_tenant_loop(map_detection_sweep.sweep_once, map_detection_sweep._TICK_S, "MAP detection sweep")),
+                asyncio.create_task(_multi_tenant_loop(ai_batch.sweep_once, ai_batch._TICK_S, "AI batch poller")),
                 asyncio.create_task(_multi_tenant_loop(loop_schedule_runner.sweep_once, loop_schedule_runner._TICK_S, "Scheduled Run Loop sweep")),
             ])
             # Infrastructure Vulnerability & Currency Posture: development
@@ -623,6 +627,8 @@ async def lifespan(application: FastAPI):
             if db.is_available():
                 _map_detection_sweep_task = asyncio.create_task(map_detection_sweep.start_sweep())
                 logger.info("MAP detection sweep task started")
+                # Collects finished Message Batches (half-price background drafts) — see ai_batch.py.
+                _ai_batch_task = asyncio.create_task(ai_batch.start_polling())
 
             # Recurring Run Loop: collects a ticker's inputs on its schedule and notifies the
             # owner + manager that a Gate 1 review is waiting — see loop_schedule_runner.py.
@@ -707,6 +713,9 @@ async def lifespan(application: FastAPI):
                         if _map_detection_sweep_task is None:
                             asyncio.create_task(map_detection_sweep.start_sweep())
                             logger.info("MAP detection sweep started after DB reconnect")
+                        if _ai_batch_task is None:
+                            asyncio.create_task(ai_batch.start_polling())
+                            logger.info("AI batch poller started after DB reconnect")
                         if _loop_schedule_sweep_task is None:
                             asyncio.create_task(loop_schedule_runner.start_sweep())
                             logger.info("Scheduled Run Loop sweep started after DB reconnect")
@@ -732,7 +741,7 @@ async def lifespan(application: FastAPI):
                              _vendor_risk_sweep_task, _ai_governance_sweep_task, _identity_graph_sync_task,
                              _je_testing_sweep_task, _pii_retention_sweep_task,
                              _risk_waiver_sweep_task, _pbc_reminder_sweep_task, _pac_auto_sync_sweep_task,
-                             _itsm_sla_sweep_task, _map_detection_sweep_task, _loop_schedule_sweep_task,
+                             _itsm_sla_sweep_task, _map_detection_sweep_task, _ai_batch_task, _loop_schedule_sweep_task,
                              _infra_asset_sweep_task, _vulnerability_sweep_task, _exception_staleness_sweep_task,
                              *_multi_tenant_bg_tasks):
                 if _bg_task is not None:
@@ -1083,6 +1092,7 @@ logger.info("HSTS middleware registered")
 # AI-augmented endpoints (recommendations #1–#4). Active only when ANTHROPIC_API_KEY
 # is set; otherwise each route returns 503 and the deterministic pipeline is unaffected.
 app.include_router(ai_endpoints.router)
+app.include_router(ai_jobs.router)
 
 # AI Chat: streaming conversational interface with MCP tool access.
 app.include_router(chat_endpoint.router)

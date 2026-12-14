@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -221,7 +222,7 @@ def _draft_walkthrough_narrative(process_label: str, transcript: str, stats: dic
     )
     try:
         text, _stop = claude_client.complete_text_meta(
-            _WALKTHROUGH_SYSTEM_PROMPT, user, label="walkthrough_narrative_draft", effort="high", max_tokens=3000,
+            _WALKTHROUGH_SYSTEM_PROMPT, user, label="walkthrough_narrative_draft", effort=os.environ.get("DENDRAI_DRAFT_EFFORT", "medium"), max_tokens=3000,
         )
     except Exception as exc:
         logger.warning("process_mining: walkthrough narrative draft failed: %s", exc)

@@ -731,7 +731,7 @@ def classify_8k_event(item_descriptions: dict, filing_text: str) -> Optional[dic
         )
         result = claude_client.complete_json(
             _8K_CLASSIFY_SYSTEM, user, _8K_CLASSIFY_SCHEMA,
-            label="edgar_8k_classify", effort="medium", max_tokens=1000,
+            label="edgar_8k_classify", model=claude_client.FAST_MODEL, effort="medium", max_tokens=1000,
         )
         return result
     except Exception:

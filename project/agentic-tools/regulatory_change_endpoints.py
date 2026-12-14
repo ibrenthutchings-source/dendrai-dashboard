@@ -98,7 +98,7 @@ def _draft_proposal(feed_label: str, diff_text: str) -> tuple[str, str, dict]:
     user = f"Feed: {feed_label}\n\nDiff:\n{diff_text[:8000]}"
     try:
         text, _stop = claude_client.complete_text_meta(
-            _SYSTEM_PROMPT, user, label="regulatory_change_proposal", effort="low", max_tokens=800,
+            _SYSTEM_PROMPT, user, label="regulatory_change_proposal", model=claude_client.FAST_MODEL, effort="low", max_tokens=800,
         )
         fields = {}
         for line in text.splitlines():

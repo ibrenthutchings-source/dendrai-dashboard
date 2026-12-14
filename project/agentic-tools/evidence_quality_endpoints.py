@@ -73,7 +73,7 @@ def _content_check(control_description: str, evidence_description: str) -> Optio
         text, _stop = claude_client.complete_text_meta(
             _CONTENT_CHECK_SYSTEM_PROMPT,
             f"control: {control_description}\n\nevidence description: {evidence_description}",
-            label="pbc_evidence_content_check", effort="low", max_tokens=200,
+            label="pbc_evidence_content_check", model=claude_client.FAST_MODEL, effort="low", max_tokens=200,
         )
         if "VERDICT:" not in text:
             return None

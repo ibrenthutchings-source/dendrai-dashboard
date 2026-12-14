@@ -36,6 +36,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
+import ai_batch
 import claude_client
 import db
 
@@ -65,38 +66,38 @@ _SYSTEM_PROMPT = (
 )
 
 
-def _draft_map_proposal(control_id: str, system_source: str, occurrence_count: int,
-                         window_days: int, samples: list[dict]) -> tuple[str, str, str, str]:
-    """Returns (risk_rating, root_cause, action, success_criteria). Falls
-    back to a plain templated draft (still fully usable — every fact the
-    LLM would have used is already in the finding) if the model call fails
-    or its output doesn't parse, so a MAP proposal never silently
-    disappears just because drafting text failed."""
+def _build_user(control_id: str, system_source: str, occurrence_count: int,
+                window_days: int, samples: list[dict]) -> str:
     sample_text = "\n".join(
         f"- {s.get('event_timestamp')}: actor={s.get('actor')} action={s.get('action')} "
         f"event_type={s.get('event_type')} data={s.get('raw_payload')}"
         for s in samples
     ) or "(no sample event detail available)"
-    user = (
+    return (
         f"control_id: {control_id}\n"
         f"system_source: {system_source}\n"
         f"occurrence_count: {occurrence_count} times in the last {window_days} days\n\n"
         f"Recent sample findings:\n{sample_text}"
     )
-    try:
-        text, _stop = claude_client.complete_text_meta(
-            _SYSTEM_PROMPT, user, label="map_proposal_draft", effort="medium", max_tokens=1200,
-        )
-        if all(marker in text for marker in ("RATING:", "ROOT_CAUSE:", "ACTION:", "SUCCESS_CRITERIA:")):
-            rating = text.split("RATING:", 1)[1].split("ROOT_CAUSE:", 1)[0].strip().upper()[:1]
-            root_cause = text.split("ROOT_CAUSE:", 1)[1].split("ACTION:", 1)[0].strip()
-            action = text.split("ACTION:", 1)[1].split("SUCCESS_CRITERIA:", 1)[0].strip()
-            success_criteria = text.split("SUCCESS_CRITERIA:", 1)[1].strip()
-            if rating in ("R", "A", "G") and root_cause and action and success_criteria:
-                return rating, root_cause, action, success_criteria
-    except Exception as exc:
-        logger.warning("map_detection_sweep: LLM draft failed for control %s: %s", control_id, exc)
 
+
+def _parse_map_draft(text: str):
+    """(rating, root_cause, action, success_criteria) from the model's four-section
+    reply, or None if it doesn't have that shape."""
+    if all(marker in text for marker in ("RATING:", "ROOT_CAUSE:", "ACTION:", "SUCCESS_CRITERIA:")):
+        rating = text.split("RATING:", 1)[1].split("ROOT_CAUSE:", 1)[0].strip().upper()[:1]
+        root_cause = text.split("ROOT_CAUSE:", 1)[1].split("ACTION:", 1)[0].strip()
+        action = text.split("ACTION:", 1)[1].split("SUCCESS_CRITERIA:", 1)[0].strip()
+        success_criteria = text.split("SUCCESS_CRITERIA:", 1)[1].strip()
+        if rating in ("R", "A", "G") and root_cause and action and success_criteria:
+            return rating, root_cause, action, success_criteria
+    return None
+
+
+def _fallback_draft(control_id: str, system_source: str, occurrence_count: int,
+                    window_days: int) -> tuple[str, str, str, str]:
+    """Plain templated draft (every fact the LLM would have used is already in the
+    finding) so a MAP proposal never disappears because drafting text failed."""
     rating = "R" if occurrence_count >= MIN_OCCURRENCES * 2 else "A"
     root_cause = (
         f"{control_id} has required human review {occurrence_count} times in the last "
@@ -112,38 +113,118 @@ def _draft_map_proposal(control_id: str, system_source: str, occurrence_count: i
     return rating, root_cause, action, success_criteria
 
 
-async def _propose_one(candidate: dict) -> bool:
-    """Draft and persist one MAP proposal. Returns True if a new MAP row
-    was actually created (False on the race where another process already
-    opened one for this control_id between detection and insert)."""
+def _draft_map_proposal(control_id: str, system_source: str, occurrence_count: int,
+                         window_days: int, samples: list[dict]) -> tuple[str, str, str, str]:
+    """Returns (risk_rating, root_cause, action, success_criteria). Falls
+    back to a plain templated draft if the model call fails or its output
+    doesn't parse — a MAP proposal is always human-reviewed before approval,
+    so an unpolished templated draft is a safe degrade."""
+    user = _build_user(control_id, system_source, occurrence_count, window_days, samples)
+    try:
+        text, _stop = claude_client.complete_text_meta(
+            _SYSTEM_PROMPT, user, label="map_proposal_draft", effort="medium", max_tokens=1200,
+        )
+        parsed = _parse_map_draft(text)
+        if parsed:
+            return parsed
+    except Exception as exc:
+        logger.warning("map_detection_sweep: LLM draft failed for control %s: %s", control_id, exc)
+    return _fallback_draft(control_id, system_source, occurrence_count, window_days)
+
+
+def _persist_map(candidate: dict, window_days: int, draft: tuple[str, str, str, str]):
+    """Insert one proposed MAP from a draft. Returns the created row, or None if
+    another process already opened a MAP for this control."""
+    rating, root_cause, action, success_criteria = draft
     control_id = candidate["control_id"]
-    system_source = candidate.get("system_source")
     occurrence_count = candidate["occurrence_count"]
-
-    samples = await asyncio.to_thread(db.get_recent_exception_events_for_control, control_id, 5)
-    rating, root_cause, action, success_criteria = await asyncio.to_thread(
-        _draft_map_proposal, control_id, system_source, occurrence_count, WINDOW_DAYS, samples,
-    )
-
     due_date = (datetime.now(timezone.utc) + timedelta(days=_RATING_DUE_DAYS.get(rating, 30))).date()
-    finding = f"{control_id} required human review {occurrence_count} times in the last {WINDOW_DAYS} days"
-    created = await asyncio.to_thread(
-        db.create_map,
-        control_id, system_source, finding, root_cause, rating, action,
-        None, due_date, success_criteria, None, occurrence_count, WINDOW_DAYS,
+    finding = f"{control_id} required human review {occurrence_count} times in the last {window_days} days"
+    created = db.create_map(
+        control_id, candidate.get("system_source"), finding, root_cause, rating, action,
+        None, due_date, success_criteria, None, occurrence_count, window_days,
         candidate.get("first_occurrence_at"), candidate.get("last_occurrence_at"),
         candidate.get("event_ids") or [],
     )
     if created:
         logger.info("map_detection_sweep: proposed %s for control %s (%d occurrences)",
                     created["map_ref"], control_id, occurrence_count)
+    return created
+
+
+async def _propose_one(candidate: dict) -> bool:
+    """Draft and persist one MAP proposal inline. Returns True if a new MAP row
+    was actually created (False on the race where another process already
+    opened one for this control_id between detection and insert)."""
+    control_id = candidate["control_id"]
+    samples = await asyncio.to_thread(db.get_recent_exception_events_for_control, control_id, 5)
+    draft = await asyncio.to_thread(
+        _draft_map_proposal, control_id, candidate.get("system_source"),
+        candidate["occurrence_count"], WINDOW_DAYS, samples,
+    )
+    created = await asyncio.to_thread(_persist_map, candidate, WINDOW_DAYS, draft)
     return created is not None
+
+
+# ── Batch path: nobody is waiting on this sweep, so draft at half price ────────
+
+_BATCH_KIND = "map_proposal_draft"
+
+
+def _on_batch_result(item_key, context, text, error) -> None:
+    """Called by ai_batch when a queued draft finishes. On any error the MAP is
+    still created, from the templated draft — a recurring control is never dropped
+    because a batch request failed or expired."""
+    ctx = context or {}
+    candidate, window_days = ctx.get("candidate") or {}, int(ctx.get("window_days") or WINDOW_DAYS)
+    draft = _parse_map_draft(text) if text else None
+    if draft is None:
+        draft = _fallback_draft(candidate["control_id"], candidate.get("system_source"),
+                                candidate["occurrence_count"], window_days)
+    _persist_map(candidate, window_days, draft)
+
+
+ai_batch.register(_BATCH_KIND, _on_batch_result)
+
+
+async def _submit_batch(candidates: list[dict]) -> list[dict]:
+    """Queue drafts for `candidates` as one batch. Returns the candidates that were
+    NOT queued (nothing to do for them here — caller drafts those inline)."""
+    already = await asyncio.to_thread(ai_batch.pending_keys, _BATCH_KIND)
+    queue, rest = [], []
+    for c in candidates:
+        if c["control_id"] in already:
+            continue                      # draft already in flight; don't pay twice
+        queue.append(c)
+    if not queue:
+        return rest
+    items = []
+    for c in queue:
+        samples = await asyncio.to_thread(db.get_recent_exception_events_for_control, c["control_id"], 5)
+        items.append({
+            "item_key": c["control_id"],
+            "context": {"candidate": c, "window_days": WINDOW_DAYS},
+            "user": _build_user(c["control_id"], c.get("system_source"), c["occurrence_count"], WINDOW_DAYS, samples),
+        })
+    try:
+        bid = await asyncio.to_thread(
+            ai_batch.submit, _BATCH_KIND, _SYSTEM_PROMPT, items,
+            label="map_proposal_draft", effort="medium", max_tokens=1200,
+        )
+    except Exception as exc:
+        logger.warning("map_detection_sweep: batch submit failed (%s) — drafting inline", exc)
+        bid = None
+    return rest if bid else queue
 
 
 async def sweep_once() -> int:
     """Run one detection pass. Returns the number of MAPs newly proposed —
     exposed for tests and an on-demand admin trigger, not just the periodic loop."""
     candidates = await asyncio.to_thread(db.detect_recurring_exceptions, MIN_OCCURRENCES, WINDOW_DAYS)
+    if candidates and ai_batch.enabled():
+        # MAPs queued here appear when their batch completes (see _on_batch_result),
+        # so they are not counted in this tick's return value.
+        candidates = await _submit_batch(candidates)
     proposed = 0
     for candidate in candidates:
         try:

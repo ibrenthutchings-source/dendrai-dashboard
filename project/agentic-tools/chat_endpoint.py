@@ -183,6 +183,11 @@ def _retrieve_context(query: str, ticker: str) -> list:
 
 def _claude_stream(messages: list, system: str, tools: list, impls: dict, caller: Optional[dict] = None):
     """Generator yielding SSE-payload dicts for a Claude chat turn with tool use."""
+    try:
+        claude_client._check_budget(caller)
+    except claude_client.BudgetExceeded as exc:
+        yield {"type": "error", "message": str(exc)}
+        return
     client = claude_client.get_client()
     if client is None:
         yield {"type": "error", "message": "Claude unavailable — set ANTHROPIC_API_KEY in project/agentic-tools/.env"}
@@ -193,7 +198,19 @@ def _claude_stream(messages: list, system: str, tools: list, impls: dict, caller
     if cached_tools:
         cached_tools[-1] = {**cached_tools[-1], "cache_control": {"type": "ephemeral"}}
 
-    system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    # Per-question retrieved snippets are the only part of the system prompt that
+    # changes every turn. Keep them OUT of the cached block: a cache breakpoint
+    # after volatile text re-writes the cache (at a 25% premium) on every turn and
+    # never reads it back. Everything before the marker stays cached.
+    _marker = "\n[EXTERNAL DATA"
+    _idx = system.find(_marker)
+    if _idx > 0:
+        system_blocks = [
+            {"type": "text", "text": system[:_idx], "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": system[_idx:]},
+        ]
+    else:
+        system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
     accumulated_text = ""
     max_iterations = 8
     # Usage isn't recorded per-message like complete_json/complete_text — each

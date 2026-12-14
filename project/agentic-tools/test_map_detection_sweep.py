@@ -12,9 +12,16 @@ test_expiry_sweeps.py's approach for the sweep_once() integration shape.
 from __future__ import annotations
 
 import asyncio
+import pytest
 
 import db
 import map_detection_sweep as mds
+
+
+@pytest.fixture(autouse=True)
+def _no_batch(monkeypatch):
+    # These tests exercise the inline drafting path; batching has its own tests.
+    monkeypatch.setenv("DENDRAI_USE_BATCH_API", "0")
 
 
 # ── _draft_map_proposal (LLM parsing + fallback) ─────────────────────────────

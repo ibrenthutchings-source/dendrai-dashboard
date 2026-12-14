@@ -613,7 +613,7 @@ async def recommend_controls(req: ControlRecommendRequest):
             user_text = f"Risk: {req.risk_wording}\nCategory: {req.risk_category or 'Unknown'}"
             ai_refs = claude_client.complete_json(
                 system_text, user_text,
-                label="risk-register:recommend-controls", effort="low", max_tokens=256,
+                label="risk-register:recommend-controls", model=claude_client.FAST_MODEL, effort="low", max_tokens=256,
             )
             if isinstance(ai_refs, list):
                 ai_controls = [live_map[r] for r in ai_refs if r in live_map]
@@ -643,7 +643,7 @@ async def _generate_framework_risks_ai(framework: str) -> List[Dict[str, Any]]:
             return []
         risks = claude_client.complete_json(
             _FRAMEWORK_SYSTEM, f'Framework: "{framework}"',
-            label="risk-register:framework-catalog", effort="low", max_tokens=1024,
+            label="risk-register:framework-catalog", model=claude_client.FAST_MODEL, effort="low", max_tokens=1024,
         )
         if not isinstance(risks, list):
             return []
@@ -850,7 +850,7 @@ async def score_framework_risks(req: ScoreFrameworkRisksRequest):
             )
             items = claude_client.complete_json(
                 _SCORE_SYSTEM, f"Score these risks:\n{risk_list}",
-                label="risk-register:score-framework-risks", effort="low", max_tokens=1024,
+                label="risk-register:score-framework-risks", model=claude_client.FAST_MODEL, effort="low", max_tokens=1024,
             )
             if isinstance(items, list):
                 for item in items:
@@ -1079,7 +1079,7 @@ async def categorize_domains(req: CategorizeDomainRequest):
             )
             result = claude_client.complete_json(
                 _DOMAIN_SYSTEM, f"Risks:\n{risk_lines}",
-                label="risk-register:categorize-domains", effort="low", max_tokens=1024,
+                label="risk-register:categorize-domains", model=claude_client.FAST_MODEL, effort="low", max_tokens=1024,
             )
             if isinstance(result, dict):
                 domains.update(result)

@@ -825,6 +825,48 @@ CREATE TABLE IF NOT EXISTS token_usage_calls (
     username           TEXT
 );
 
+-- Async AI jobs (submit -> poll): long Claude calls run in the background and the
+-- browser polls GET /ai/jobs/{id}. Stored in the DB, not memory, so any worker can
+-- answer a poll. dedupe_key lets a repeat submit attach to the run already in flight.
+CREATE TABLE IF NOT EXISTS ai_jobs (
+    id          TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL,
+    dedupe_key  TEXT,
+    user_id     BIGINT,
+    status      TEXT NOT NULL DEFAULT 'running',   -- running | done | error
+    result      JSONB,
+    error       TEXT,
+    error_status INT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ai_jobs_dedupe_idx ON ai_jobs (dedupe_key) WHERE status = 'running';
+
+-- Anthropic Message Batches (50% cheaper, completes within 24h) for work nobody is
+-- waiting on. ai_batch_items.item_key is the caller's own id for the unit of work
+-- (e.g. a control id) so the same item is never submitted twice while pending.
+CREATE TABLE IF NOT EXISTS ai_batches (
+    id                 SERIAL PRIMARY KEY,
+    anthropic_batch_id TEXT UNIQUE,
+    kind               TEXT NOT NULL,
+    label              TEXT,
+    model              TEXT,
+    status             TEXT NOT NULL DEFAULT 'in_progress',   -- in_progress | ended
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at       TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS ai_batch_items (
+    id         SERIAL PRIMARY KEY,
+    batch_id   INT NOT NULL REFERENCES ai_batches(id) ON DELETE CASCADE,
+    custom_id  TEXT NOT NULL,
+    item_key   TEXT,
+    context    JSONB,
+    status     TEXT NOT NULL DEFAULT 'pending',   -- pending | done | failed
+    error      TEXT,
+    UNIQUE (batch_id, custom_id)
+);
+CREATE INDEX IF NOT EXISTS ai_batch_items_key_idx ON ai_batch_items (item_key) WHERE status = 'pending';
+
 -- AI-generated analyses (LLM provenance, kept distinct from human HITL decisions).
 -- One row per model output: gate recommendations, narrative analysis, persona
 -- briefs, the investigation agent transcript, generated audit reports.
@@ -6283,6 +6325,160 @@ def get_token_usage_summary(days: int = 30) -> dict:
                 }
                 return {"days": days, "rows": rows, "totals": totals}
     return _run(_do) or {"days": days, "rows": [], "totals": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "calls": 0}}
+
+
+# ── Async AI jobs + Message Batches (see ai_jobs.py / ai_batch.py) ───────────────
+
+def create_ai_job(job_id: str, kind: str, dedupe_key: Optional[str], user_id: Optional[int]) -> bool:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_jobs (id, kind, dedupe_key, user_id) VALUES (%s,%s,%s,%s)",
+                    (job_id, kind, dedupe_key, user_id),
+                )
+        return True
+    return bool(_run(_do, default=False))
+
+
+def find_running_ai_job(dedupe_key: str, max_age_s: int) -> Optional[str]:
+    """Id of an identical job still running (and not stale), else None."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id FROM ai_jobs WHERE dedupe_key = %s AND status = 'running'
+                       AND updated_at > NOW() - (%s || ' seconds')::INTERVAL
+                       ORDER BY created_at DESC LIMIT 1""",
+                    (dedupe_key, str(int(max_age_s))),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None
+    return _run(_do)
+
+
+def finish_ai_job(job_id: str, status: str, result: Optional[dict] = None,
+                  error: Optional[str] = None, error_status: Optional[int] = None) -> None:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """UPDATE ai_jobs SET status=%s, result=%s, error=%s, error_status=%s, updated_at=NOW()
+                       WHERE id=%s""",
+                    (status, json.dumps(result, default=str) if result is not None else None,
+                     error, error_status, job_id),
+                )
+    _run(_do)
+
+
+def get_ai_job(job_id: str, stale_after_s: int = 1800) -> Optional[dict]:
+    """A job row. A 'running' job untouched for stale_after_s (its worker died,
+    e.g. a redeploy mid-run) is reported as an error rather than polled forever."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, kind, user_id, status, result, error, error_status,
+                              EXTRACT(EPOCH FROM (NOW() - updated_at))
+                       FROM ai_jobs WHERE id = %s""", (job_id,))
+                r = cur.fetchone()
+                if not r:
+                    return None
+                job = {"id": r[0], "kind": r[1], "user_id": r[2], "status": r[3],
+                       "result": r[4], "error": r[5], "error_status": r[6]}
+                if job["status"] == "running" and (r[7] or 0) > stale_after_s:
+                    job.update(status="error", error="The job was interrupted (server restarted). Please retry.",
+                               error_status=500)
+                return job
+    return _run(_do)
+
+
+def create_ai_batch(anthropic_batch_id: str, kind: str, label: str, model: str, items: list) -> Optional[int]:
+    """items: [{custom_id, item_key, context}]. Returns the ai_batches.id."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_batches (anthropic_batch_id, kind, label, model) VALUES (%s,%s,%s,%s) RETURNING id",
+                    (anthropic_batch_id, kind, label, model),
+                )
+                bid = cur.fetchone()[0]
+                for it in items:
+                    cur.execute(
+                        "INSERT INTO ai_batch_items (batch_id, custom_id, item_key, context) VALUES (%s,%s,%s,%s)",
+                        (bid, it["custom_id"], it.get("item_key"), json.dumps(it.get("context"), default=str)),
+                    )
+                return bid
+    return _run(_do)
+
+
+def list_open_ai_batches() -> list:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, anthropic_batch_id, kind, label, model, created_at
+                       FROM ai_batches WHERE status = 'in_progress' ORDER BY id""")
+                return [{"id": r[0], "anthropic_batch_id": r[1], "kind": r[2], "label": r[3],
+                         "model": r[4], "created_at": r[5]} for r in cur.fetchall()]
+    return _run(_do, default=[])
+
+
+def pending_ai_batch_item_keys(kind: str) -> set:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT i.item_key FROM ai_batch_items i JOIN ai_batches b ON b.id = i.batch_id
+                       WHERE b.kind = %s AND i.status = 'pending' AND i.item_key IS NOT NULL""", (kind,))
+                return {r[0] for r in cur.fetchall()}
+    return _run(_do, default=set())
+
+
+def get_ai_batch_items(batch_id: int) -> list:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, custom_id, item_key, context, status FROM ai_batch_items WHERE batch_id = %s",
+                    (batch_id,))
+                return [{"id": r[0], "custom_id": r[1], "item_key": r[2], "context": r[3], "status": r[4]}
+                        for r in cur.fetchall()]
+    return _run(_do, default=[])
+
+
+def mark_ai_batch_item(item_id: int, status: str, error: Optional[str] = None) -> None:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE ai_batch_items SET status=%s, error=%s WHERE id=%s", (status, error, item_id))
+    _run(_do)
+
+
+def end_ai_batch(batch_id: int) -> None:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE ai_batches SET status='ended', completed_at=NOW() WHERE id=%s", (batch_id,))
+    _run(_do)
+
+
+
+def get_user_spend_today(user_id: int) -> float:
+    """USD this user has spent on Claude calls since 00:00 UTC today (0.0 when
+    unknown). Used by claude_client's optional per-user daily budget guard."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT COALESCE(SUM(cost_usd), 0) FROM token_usage_calls
+                    WHERE user_id = %s AND called_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+                    """,
+                    (user_id,),
+                )
+                return float(cur.fetchone()[0] or 0)
+    return _run(_do)
 
 
 def get_token_usage_time_summary() -> dict:
