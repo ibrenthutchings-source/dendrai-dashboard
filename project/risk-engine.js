@@ -551,6 +551,36 @@ window.RISK_ENGINE = (function () {
     ];
   }
 
+  // ── Statistically fitted Bear / Base / Bull probabilities ─────────────
+  // The backend (scenario_probability.py) fits the company's own revenue history and returns the
+  // chance of each case. When it is present and fitted, it replaces the judgement numbers; when it
+  // is missing (short history, offline, older run) the judgement numbers stay and say so.
+  function applyFittedProbabilities(scenarios, fit) {
+    if (!fit || !scenarios) return scenarios;
+    const label = p => (p >= 50 ? 'HIGH' : p >= 20 ? 'MEDIUM' : 'LOW');
+    if (!fit.fitted || !fit.probabilities) {
+      scenarios.forEach(s => { s.probability_method = 'judgement';
+        s.probability_fit_note = `Not statistically fitted: ${fit.reason || 'the fit was not available'}. The numbers shown are judgement estimates.`; });
+      return scenarios;
+    }
+    const bt = fit.backtest || {};
+    const g = fit.growth_range_pct || {};
+    const basis = `Fitted to ${fit.n_quarters} quarters of this company's own revenue (through ${fit.last_quarter_end}). ` +
+      `The model expects sales to grow ${fit.expected_growth_pct}% over the next 12 months (80% range ${g.p10}% to ${g.p90}%). ` +
+      `Bear means sales end the year at least ${fit.thresholds.bear_shortfall_pct}% below that expectation, Bull at least ${fit.thresholds.bull_beat_pct}% above it, and Base anything in between. ` +
+      `The range beside each figure reflects how uncertain the fit itself is. ` +
+      (bt.n >= 8 ? `Tested against its own past: over ${bt.n} earlier forecasts the model's 80% range contained the actual outcome ${Math.round(bt.coverage_80 * 100)}% of the time. ` : '') +
+      'It uses revenue only, so sudden events such as a new regulation or a cyber attack are not in these numbers (the Grey Swan covers those).';
+    scenarios.forEach(s => {
+      const p = fit.probabilities[s.id];
+      if (!p) return;
+      s.probability_pct = p.pct; s.probability_range = [p.lo, p.hi];
+      s.probability = label(p.pct); s.probability_method = 'fitted';
+      s.probability_basis = basis; s.probability_fit = fit;
+    });
+    return scenarios;
+  }
+
   // ── Grey Swan exogenous event library ──────────────────────
   // These are EXOGENOUS tail events — plausible but not yet in the risk register.
   // Each industry gets at least one event. The anchor risk from the register is used
@@ -1987,7 +2017,7 @@ window.RISK_ENGINE = (function () {
     const ratios = profile.ratios || {};
     const objectives = buildObjectives(risks, industry);
     const maps = buildMAPs(risks, objectives);
-    const scenarios = buildScenarios(risks, ratios, ticker, industry);
+    const scenarios = applyFittedProbabilities(buildScenarios(risks, ratios, ticker, industry), ctx?.fitted);
     allocateRiskDollarExposure(risks, scenarios);
     return {
       ...profile, risks, objectives, maps, scenarios,

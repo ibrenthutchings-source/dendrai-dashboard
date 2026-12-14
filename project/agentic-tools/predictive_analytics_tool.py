@@ -2573,6 +2573,13 @@ def run_full_analysis(
     else:
         result["qoq_momentum"] = {"note": "No quarterly Revenue data available"}
 
+    # ── 10b. Fitted Bear / Base / Bull probabilities (own revenue history) ───
+    try:
+        from scenario_probability import fit_scenario_probabilities
+        result["scenario_probabilities"] = fit_scenario_probabilities(rev_q or [])
+    except Exception as e:  # never block the analysis; the UI falls back to labelled judgement numbers
+        result["scenario_probabilities"] = {"fitted": False, "reason": f"fit failed: {e}"}
+
     # ── 11. Analyst KPI Series (EPS, OpMargin, NetIncome, FCF, EBITDA) ───────
     q_series = extract_quarterly_series(xbrl, forecast_metric)
     result["analyst_series"] = compute_analyst_series(xbrl, q_series or [], macro_info, forecast_horizon,

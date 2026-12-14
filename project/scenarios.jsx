@@ -31,7 +31,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             <div className="head">
               <span className="tag">{sc.id.toUpperCase()}</span>
               <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>
-                {sc.probability_pct != null ? `${sc.probability_pct}% chance` : `${sc.probability} chance`}
+                {sc.probability_pct != null ? `${gsPct(sc.probability_pct)} chance${sc.probability_range ? ` (${gsPct(sc.probability_range[0])}–${gsPct(sc.probability_range[1])})` : ""}` : `${sc.probability} chance`}
               </span>
             </div>
             <div className="scen-name">{sc.name}</div>
@@ -93,6 +93,8 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
   );
 }
 
+const gsPct = v => (v < 1 ? "<1%" : v + "%");
+
 // ---------- How likely is each case? ----------
 function ScenarioOdds({ scenarios }) {
   const order = ["bear", "base", "bull"];
@@ -100,16 +102,33 @@ function ScenarioOdds({ scenarios }) {
   if (cases.length < 3) return null;
   const col = { bear: "var(--red)", base: "var(--amber)", bull: "var(--green)" };
   const lab = { bear: "Bear", base: "Base", bull: "Bull" };
+  const fit = cases[0].probability_fit;
+  const fitted = cases[0].probability_method === "fitted";
   return (
     <div className="scen-odds">
-      <div className="scen-odds-title">How likely is each case over the next 12 months?</div>
+      <div className="scen-odds-title">
+        How likely is each case over the next 12 months?
+        <span className={"scen-odds-badge" + (fitted ? " fitted" : "")}>{fitted ? "Statistically fitted" : "Judgement estimate"}</span>
+      </div>
       <div className="scen-odds-bar" role="img" aria-label={cases.map(c => lab[c.id] + " " + c.probability_pct + "%").join(", ")}>
         {cases.map(c => (
-          <div key={c.id} style={{width: c.probability_pct + "%", background: col[c.id]}}>
-            {c.probability_pct >= 8 ? lab[c.id] + " " + c.probability_pct + "%" : ""}
+          <div key={c.id} style={{width: Math.max(c.probability_pct, 0.6) + "%", background: col[c.id]}}>
+            {c.probability_pct >= 8 ? lab[c.id] + " " + gsPct(c.probability_pct) : ""}
           </div>
         ))}
       </div>
+      <div className="scen-odds-legend">
+        {cases.map(c => (
+          <span key={c.id}><i style={{background: col[c.id]}}/>{lab[c.id]} {gsPct(c.probability_pct)}{c.probability_range ? ` (range ${gsPct(c.probability_range[0])}–${gsPct(c.probability_range[1])})` : ""}</span>
+        ))}
+      </div>
+      {fitted && fit && (
+        <div className="scen-odds-fit">
+          Expected sales growth over the next 12 months: <b>{fit.expected_growth_pct}%</b> (80% range {fit.growth_range_pct.p10}% to {fit.growth_range_pct.p90}%) · fitted to {fit.n_quarters} quarters of this company's revenue
+        </div>
+      )}
+      {(fit?.warnings || []).map((w, i) => <div key={i} className="scen-odds-warn">⚠ {w}</div>)}
+      {!fitted && cases[0].probability_fit_note && <div className="scen-odds-warn">{cases[0].probability_fit_note}</div>}
       <div className="scen-odds-note">{cases[0].probability_basis}</div>
     </div>
   );

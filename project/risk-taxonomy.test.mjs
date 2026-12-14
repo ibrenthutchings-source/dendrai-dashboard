@@ -204,5 +204,16 @@ console.log("peer-evidence tests passed");
   assert.ok(hotS[0].probability_pct >= calmS[0].probability_pct && hotS[2].probability_pct <= calmS[2].probability_pct, 'more stress: bear up, bull down');
   assert.ok(cyber.probability_pct >= 2 && cyber.probability_pct <= 12 && /12 months/.test(cyber.probability));
   assert.ok(cyber.timeline[0].likelihood === 1 && cyber.timeline[3].likelihood < cyber.timeline[1].likelihood, 'stage chances fall as it escalates');
+  // Fitted probabilities from the backend replace the judgement numbers; an unfitted result keeps them, labelled
+  const fit = { fitted: true, n_quarters: 44, last_quarter_end: '2026-03-31', expected_growth_pct: 12.5, growth_range_pct: { p10: 4, p50: 12, p90: 21 },
+    thresholds: { bear_shortfall_pct: 18, bull_beat_pct: 8 }, backtest: { n: 25, coverage_80: 0.76 },
+    probabilities: { bear: { pct: 2, lo: 1, hi: 4 }, base: { pct: 70, lo: 64, hi: 75 }, bull: { pct: 28, lo: 22, hi: 33 } } };
+  const rr = ctx => R.refreshForRisks({ ratios: { rev: 5e9 } }, R.scoreTaxonomy([{ 'TX-REG': [ev(1)] }]).risks, 'T', 'Generic', ctx).scenarios;
+  const fitted = rr({ fitted: fit });
+  assert.deepEqual(fitted.map(x => x.probability_pct), [2, 70, 28]);
+  assert.ok(fitted.every(x => x.probability_method === 'fitted' && x.probability_range.length === 2 && /44 quarters/.test(x.probability_basis)));
+  const unfit = rr({ fitted: { fitted: false, reason: 'only 9 unbroken quarters' } });
+  assert.ok(unfit.every(x => x.probability_method === 'judgement' && /only 9 unbroken/.test(x.probability_fit_note)));
+  assert.equal(unfit.reduce((t, x) => t + x.probability_pct, 0), 100);
   console.log("grey swan tests passed");
 }

@@ -3272,3 +3272,10 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .scen-odds-bar > div { color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
 .scen-odds-note, .gs-prob-note, .scen-prob-note { margin-top: 6px; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
 .gs-prob-note { margin: 0 0 8px; }
+
+.scen-odds-badge { margin-left: 8px; font-family: "Geist Mono", monospace; font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); font-weight: 400; }
+.scen-odds-badge.fitted { color: var(--green-ink); border-color: var(--green); }
+.scen-odds-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: var(--ink-2); }
+.scen-odds-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.scen-odds-fit { margin-top: 6px; font-size: 11.5px; color: var(--ink-2); }
+.scen-odds-warn { margin-top: 6px; font-size: 11px; color: var(--amber-ink); }
