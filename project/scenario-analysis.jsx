@@ -83,9 +83,9 @@ const _STRESS_GUIDE = [
   { metric: "Cash left after the shock and safety margin (\"headroom\")", meaning: "How much cash the business still generates, as a percentage of sales, after the shock, and how many points it can fall before the going-concern warning level (the point where auditors would question whether the business can keep operating).",
     impact: "The safety margin is the most important number on this tab. It is the gap between \"hurt but fine\" and \"in serious trouble\".",
     action: "If a scenario leaves less than about 2-3 points of margin, treat it as an active watch item. Plan what management could do (cut costs, delay spending, raise funds) before it becomes likely." },
-  { metric: "Status (BREACH / OK)", meaning: "BREACH means the scenario pushes cash generation below the going-concern warning level. OK means it stays above.",
-    impact: "A BREACH is a clear yes-or-no flag for the board: if this scenario happened, auditors would ask whether the company can keep operating.",
-    action: "Add any BREACH scenario to the Risk Register as a tracked risk with an owner and a plan, instead of leaving it only in this table." },
+  { metric: "Result (Below warning level / OK)", meaning: "\"Below warning level\" means the scenario pushes cash generation below the going-concern warning level. \"OK\" means it stays above.",
+    impact: "\"Below warning level\" is a clear yes-or-no flag for the board: if this scenario happened, auditors would ask whether the company can keep operating.",
+    action: "Add any scenario marked \"Below warning level\" to the Risk Register as a tracked risk with an owner and a plan, instead of leaving it only in this table." },
   { metric: "Top contributing risks", meaning: "The highest-scoring risks in the register that are most closely tied to this kind of scenario.",
     impact: "Links the stress numbers back to specific risks the company is already tracking.",
     action: "Look these risks up in the Risks & Controls Register and check that the fixes are aimed at the scenario most likely to happen." },
@@ -119,20 +119,22 @@ function MetricGuide({ items }) {
   if (!items?.length) return null;
   return (
     <div style={{ marginTop: 18, padding: "14px 16px", background: "var(--surface)", borderRadius: 8, border: "1px solid var(--line)" }}>
-      <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 10 }}>WHAT THIS MEANS</div>
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.06em", marginBottom: 10 }}>WHAT EACH NUMBER MEANS</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {items.map((it, i) => (
           <div key={i} style={{ paddingBottom: i < items.length - 1 ? 12 : 0, borderBottom: i < items.length - 1 ? "1px solid var(--line)" : "none" }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink)", marginBottom: 3 }}>{it.metric}</div>
-            <div style={{ fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.55, marginBottom: 5 }}>{it.meaning}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)", marginBottom: 4 }}>{it.metric}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.55, marginBottom: 6 }}>
+              <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", fontWeight: 600, letterSpacing: "0.06em" }}>WHAT IT MEASURES </span>{it.meaning}
+            </div>
             <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <span className="mono" style={{ fontSize: 9, color: "var(--ink-4)", fontWeight: 600, letterSpacing: "0.03em" }}>IMPACT </span>
-                <span style={{ fontSize: 11, color: "var(--ink-3)", lineHeight: 1.5 }}>{it.impact}</span>
+                <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", fontWeight: 600, letterSpacing: "0.06em" }}>WHY IT MATTERS </span>
+                <span style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.5 }}>{it.impact}</span>
               </div>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <span className="mono" style={{ fontSize: 9, color: "var(--acc-ink)", fontWeight: 600, letterSpacing: "0.03em" }}>NEXT STEPS </span>
-                <span style={{ fontSize: 11, color: "var(--ink-3)", lineHeight: 1.5 }}>{it.action}</span>
+                <span className="mono" style={{ fontSize: 10.5, color: "var(--acc-ink)", fontWeight: 600, letterSpacing: "0.06em" }}>WHAT TO DO </span>
+                <span style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.5 }}>{it.action}</span>
               </div>
             </div>
           </div>
@@ -142,13 +144,13 @@ function MetricGuide({ items }) {
   );
 }
 
-function AssumptionsBlock({ items }) {
+function AssumptionsBlock({ items, top }) {
   if (!items?.length) return null;
   return (
-    <div style={{ marginTop: 18, padding: "12px 14px", background: "var(--surface-2, var(--surface))", borderRadius: 8, border: "1px solid var(--line)" }}>
-      <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 8 }}>HOW THESE NUMBERS ARE WORKED OUT</div>
+    <div style={{ marginTop: top ? 0 : 18, marginBottom: top ? 16 : 0, padding: "12px 14px", background: "var(--surface-2, var(--surface))", borderRadius: 8, border: "1px solid var(--line)" }}>
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.06em", marginBottom: 8 }}>HOW THESE NUMBERS ARE WORKED OUT</div>
       <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
-        {items.map((a, i) => <li key={i} style={{ fontSize: 11.5, color: "var(--ink-2)", lineHeight: 1.55 }}>{a}</li>)}
+        {items.map((a, i) => <li key={i} style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.55 }}>{a}</li>)}
       </ul>
     </div>
   );
@@ -157,9 +159,9 @@ function AssumptionsBlock({ items }) {
 function StatTile({ label, value, sub, color }) {
   return (
     <div style={{ flex: 1, minWidth: 108 }}>
-      <div className="mono" style={{ fontSize: 9, color: "var(--ink-4)", letterSpacing: "0.06em", marginBottom: 3 }}>{label.toUpperCase()}</div>
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.06em", marginBottom: 3 }}>{label.toUpperCase()}</div>
       <div style={{ fontSize: 18, fontWeight: 700, color: color || "var(--ink)", fontFamily: "var(--mono)" }}>{value}</div>
-      {sub && <div style={{ fontSize: 10, color: "var(--ink-4)", marginTop: 2 }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{sub}</div>}
     </div>
   );
 }
@@ -168,12 +170,18 @@ function TabCard({ children }) {
   return <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: "18px 20px" }}>{children}</div>;
 }
 
-function TabHead({ kicker, title, sub }) {
+function TabHead({ kicker, title, sub, measures, matters }) {
   return (
     <div style={{ marginBottom: 16 }}>
       <div className="kicker">{kicker}</div>
       <div style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)", marginTop: 2 }}>{title}</div>
-      {sub && <div style={{ fontSize: 11.5, color: "var(--ink-3)", marginTop: 3 }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 3 }}>{sub}</div>}
+      {(measures || matters) && (
+        <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--acc-soft)", borderLeft: "3px solid var(--acc)", borderRadius: 6, display: "flex", flexDirection: "column", gap: 6, maxWidth: 760 }}>
+          {measures && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--ink)" }}><b>What this measures: </b>{measures}</div>}
+          {matters && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--ink)" }}><b>Why it matters: </b>{matters}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -189,7 +197,9 @@ function VarCvarTab({ data }) {
     <TabCard>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, marginBottom: 4 }}>
         <TabHead kicker="Revenue downside" title={`How much revenue could we lose over the next ${data.horizon_quarters} quarters?`}
-          sub={`${data.n_sims.toLocaleString()} possible futures, starting from revenue of ${saFmtM(data.base_revenue_m)} · revenue typically moves about ${data.volatility_pct}% from one quarter to the next`} />
+          sub={`${data.n_sims.toLocaleString()} possible futures, starting from revenue of ${saFmtM(data.base_revenue_m)} · revenue typically moves about ${data.volatility_pct}% from one quarter to the next`}
+          measures="How much sales could fall. We play out thousands of possible futures for revenue and show how bad the drop gets in the unlucky ones."
+          matters="It puts a dollar size on a realistic bad year, so you can check whether the company's cash and loan limits could handle it." />
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           <StatTile label="Likely worst drop" value={saFmtM(data.var_95_m)} color="var(--amber-ink)" sub="beaten only 1 time in 20" />
           <StatTile label="Avg. drop if bad" value={saFmtM(data.cvar_95_m)} color="var(--red-ink)" sub="average of worst 1 in 20" />
@@ -198,6 +208,7 @@ function VarCvarTab({ data }) {
           <StatTile label="Chance of a decline" value={`${Math.round(data.prob_decline * 100)}%`} />
         </div>
       </div>
+      <AssumptionsBlock items={data.assumptions} top />
       <ResponsiveContainer width="100%" height={230}>
         <BarChart data={chartData} margin={{ top: 12, right: 16, bottom: 4, left: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} vertical={false} />
@@ -216,7 +227,6 @@ function VarCvarTab({ data }) {
         <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "var(--acc)", marginRight: 5, opacity: 0.75 }} />All other possible futures</span>
       </div>
       <MetricGuide items={_VAR_GUIDE} />
-      <AssumptionsBlock items={data.assumptions} />
     </TabCard>
   );
 }
@@ -231,7 +241,10 @@ function SensitivityTab({ data }) {
   return (
     <TabCard>
       <TabHead kicker="What moves the score" title="Which business measures matter most for overall risk?"
-        sub={<>Risk score today: <b style={{ color: "var(--ink)" }}>{data.baseline_score}</b> · each measure is changed on its own while the rest stay the same</>} />
+        sub={<>Risk score today: <b style={{ color: "var(--ink)" }}>{data.baseline_score}</b> · each measure is changed on its own while the rest stay the same</>}
+        measures="How much the overall risk score moves when one business figure (sales growth, profit margin, cash and so on) gets better or worse, with everything else held still."
+        matters="The longest bars show the figures the company is most exposed to, so that is where monitoring and fixes pay off most." />
+      <AssumptionsBlock items={data.assumptions} top />
       <ResponsiveContainer width="100%" height={Math.max(220, chartData.length * 44)}>
         <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 28, bottom: 4, left: 4 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} horizontal={false} />
@@ -254,7 +267,7 @@ function SensitivityTab({ data }) {
       <div style={{ overflowX: "auto", marginTop: 12 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
           <thead><tr>{["Measure", "If it gets worse", "Score change", "If it gets better", "Score change", "Total swing"].map(h => (
-            <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-4)", fontWeight: 400, fontSize: 9.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
+            <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-3)", fontWeight: 500, fontSize: 10.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
           ))}</tr></thead>
           <tbody>
             {data.rows.map(r => (
@@ -271,7 +284,6 @@ function SensitivityTab({ data }) {
         </table>
       </div>
       <MetricGuide items={_SENS_GUIDE} />
-      <AssumptionsBlock items={data.assumptions} />
     </TabCard>
   );
 }
@@ -285,7 +297,10 @@ function MultiFactorStressTab({ data }) {
   return (
     <TabCard>
       <TabHead kicker="Combined stress test" title="What if sales fall and margins shrink at the same time?"
-        sub={`Cash generated today: ${data.base_fcf_margin_pct}% of sales · going-concern warning level: ${data.breach_threshold_pct}% (below this, auditors would question whether the business can keep operating)`} />
+        sub={`Cash generated today: ${data.base_fcf_margin_pct}% of sales · going-concern warning level: ${data.breach_threshold_pct}% (below this, auditors would question whether the business can keep operating)`}
+        measures="What happens to the cash the business generates if sales drop and profit margins shrink together, from a mild setback up to a severe one."
+        matters="Bad things tend to arrive together. This shows whether the company stays safely above the level where auditors would doubt it can keep operating, and how much room it has." />
+      <AssumptionsBlock items={data.assumptions} top />
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 30, left: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} vertical={false} />
@@ -302,8 +317,8 @@ function MultiFactorStressTab({ data }) {
       </ResponsiveContainer>
       <div style={{ overflowX: "auto", marginTop: 14 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-          <thead><tr>{["Scenario", "Sales drop", "Margin squeeze", "Sales at risk", "Cash generated after shock", "Safety margin", "Status"].map(h => (
-            <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-4)", fontWeight: 400, fontSize: 9.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
+          <thead><tr>{["Scenario", "Sales drop", "Profit margin shrinks by", "Sales at risk", "Cash generated after shock", "Cushion before the warning level", "Result"].map(h => (
+            <th key={h} style={{ textAlign: "left", padding: "5px 8px", color: "var(--ink-3)", fontWeight: 500, fontSize: 10.5, borderBottom: "1px solid var(--line)" }}>{h}</th>
           ))}</tr></thead>
           <tbody>
             {data.rows.map(r => (
@@ -313,10 +328,10 @@ function MultiFactorStressTab({ data }) {
                 <td className="mono" style={{ padding: "6px 8px" }}>{(r.margin_compression_bps / 100).toFixed(1)} pts</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{saFmtM(r.revenue_at_risk_m)}</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.stressed_fcf_margin_pct}%</td>
-                <td className="mono" style={{ padding: "6px 8px" }}>{r.headroom_remaining_pts}pt</td>
+                <td className="mono" style={{ padding: "6px 8px" }}>{r.headroom_remaining_pts} pts</td>
                 <td style={{ padding: "6px 8px" }}>
                   <span style={{ fontSize: 9.5, padding: "2px 7px", borderRadius: 999, background: r.breaches_going_concern ? "var(--red-soft)" : "var(--green-soft)", color: r.breaches_going_concern ? "var(--red-ink)" : "var(--green-ink)" }}>
-                    {r.breaches_going_concern ? "BREACH" : "OK"}
+                    {r.breaches_going_concern ? "Below warning level" : "OK"}
                   </span>
                 </td>
               </tr>
@@ -333,7 +348,6 @@ function MultiFactorStressTab({ data }) {
         </div>
       )}
       <MetricGuide items={_STRESS_GUIDE} />
-      <AssumptionsBlock items={data.assumptions} />
     </TabCard>
   );
 }
@@ -356,7 +370,9 @@ function LiquidityRunwayTab({ data }) {
     <TabCard>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 14, marginBottom: 4 }}>
         <TabHead kicker="Cash runway" title={`How long does our cash last? (next ${data.horizon_quarters} quarters)`}
-          sub={`Cash today ${saFmtM(data.starting_cash_m)} · cash generated today ${data.base_fcf_margin_pct}% of sales`} />
+          sub={`Cash today ${saFmtM(data.starting_cash_m)} · cash generated today ${data.base_fcf_margin_pct}% of sales`}
+          measures="Quarter by quarter, how the company's cash balance would change under three paths: things carry on, a slow decline, and a fast decline."
+          matters="It turns the risk into a date. If cash runs out, or a loan condition is broken, in a given quarter, that is how long finance has to arrange funding." />
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           {data.scenarios.map(s => {
             const breached = s.cash_depletion_quarter || s.covenant_breach_quarter;
@@ -369,6 +385,7 @@ function LiquidityRunwayTab({ data }) {
           })}
         </div>
       </div>
+      <AssumptionsBlock items={data.assumptions} top />
       <ResponsiveContainer width="100%" height={230}>
         <LineChart data={chartData} margin={{ top: 12, right: 16, bottom: 4, left: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.6} vertical={false} />
@@ -384,7 +401,6 @@ function LiquidityRunwayTab({ data }) {
         </LineChart>
       </ResponsiveContainer>
       <MetricGuide items={_LIQ_GUIDE} />
-      <AssumptionsBlock items={data.assumptions} />
     </TabCard>
   );
 }
@@ -400,6 +416,10 @@ function EarlyWarningTab({ data }) {
 
   return (
     <TabCard>
+      <TabHead kicker="Early-warning score" title="Are warning signs building up?"
+        measures="One 0–100 score that blends four things: how fast risks are changing, the sales trend, how reliable reported earnings look, and the economic backdrop."
+        matters="One bad figure can be noise. Several warning signs at once, shown as RED, usually mean it is time to look closer now instead of waiting for the next scheduled review." />
+      <AssumptionsBlock items={data.assumptions} top />
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginBottom: 20 }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 160 }}>
           <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-4)", letterSpacing: "0.07em", marginBottom: 6 }}>OVERALL WARNING SCORE</div>
@@ -442,7 +462,6 @@ function EarlyWarningTab({ data }) {
         ))}
       </div>
       <MetricGuide items={_EWI_GUIDE} />
-      <AssumptionsBlock items={data.assumptions} />
     </TabCard>
   );
 }
