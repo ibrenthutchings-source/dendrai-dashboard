@@ -679,7 +679,7 @@ function ForecastsPanel({ data, liveMode, livefacts, fredSeries, rssSignals, ind
         </div>
         <div className="bb-ticker-item">
           <div className="bb-ticker-label">FCF FCST</div>
-          <div className="bb-ticker-val">{lastFcFCF != null ? `$${lastFcFCF.toFixed(1)}M` : "—"}</div>
+          <div className="bb-ticker-val">{lastFcFCF != null ? window.fmtMoneyM(lastFcFCF, 1) : "—"}</div>
         </div>
         <div className="bb-ticker-item">
           <div className="bb-ticker-label">SENTIMENT</div>
@@ -770,7 +770,7 @@ function ForecastsPanel({ data, liveMode, livefacts, fredSeries, rssSignals, ind
                     <div className="sub">Operating Income + D&amp;A · quarterly $M</div>
                   </div>
                   <div style={{textAlign:"right"}}>
-                    <div className="big-num">${lastF != null ? lastF.toFixed(0) : "—"}M</div>
+                    <div className="big-num">{window.fmtMoneyM(lastF, 0)}</div>
                     {d != null && <div className={`delta ${d >= 0 ? "up" : "dn"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d).toFixed(1)}%</div>}
                   </div>
                 </div>
@@ -796,7 +796,7 @@ function ForecastsPanel({ data, liveMode, livefacts, fredSeries, rssSignals, ind
                     <div className="sub">GAAP · quarterly $M</div>
                   </div>
                   <div style={{textAlign:"right"}}>
-                    <div className="big-num">${lastF != null ? lastF.toFixed(1) : "—"}M</div>
+                    <div className="big-num">{window.fmtMoneyM(lastF, 1)}</div>
                     {d != null && <div className={`delta ${d >= 0 ? "up" : "dn"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d).toFixed(1)}%</div>}
                   </div>
                 </div>
@@ -816,7 +816,7 @@ function ForecastsPanel({ data, liveMode, livefacts, fredSeries, rssSignals, ind
                     <div className="sub">CFO − CapEx · quarterly $M</div>
                   </div>
                   <div style={{textAlign:"right"}}>
-                    <div className="big-num">${lastF != null ? lastF.toFixed(1) : "—"}M</div>
+                    <div className="big-num">{window.fmtMoneyM(lastF, 1)}</div>
                     {d != null && <div className={`delta ${d >= 0 ? "up" : "dn"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d).toFixed(1)}%</div>}
                   </div>
                 </div>

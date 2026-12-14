@@ -206,9 +206,9 @@ function CEMEvent({ ev, expanded, onToggle, onAckNotif }) {
               <div className="mv">
                 {fair ? (
                   <span className="mono" style={{ fontWeight: 700 }}>
-                    ${fair.ale.toFixed(2)}M ALE
+                    {window.fmtMoneyM(fair.ale, 2)} ALE
                     <span style={{ fontWeight: 400, color: "var(--ink-4)", marginLeft: 6 }}>
-                      (P90 ${fair.p90.toFixed(2)}M · {fair.magnitude_source})
+                      (P90 {window.fmtMoneyM(fair.p90, 2)} · {fair.magnitude_source})
                     </span>
                   </span>
                 ) : (

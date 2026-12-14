@@ -1184,7 +1184,7 @@ function ForecastsPanel({ forecasts, peerData = null, peerCompareList = [], peer
           <div className="stage-detail">
             <h5>Debt-Covenant Risk — leverage service capacity (pairs with Free Cash Flow below)</h5>
             <div style={{fontSize:10.5, color:"var(--ink-3)", marginBottom:8}}>
-              Operating Income + D&A. Forecast: ${lastF?.toFixed(0)}M. Used as a proxy for operating cash generation in debt-covenant risk scoring.
+              Operating Income + D&A. Forecast: {window.fmtMoneyM(lastF, 0)}. Used as a proxy for operating cash generation in debt-covenant risk scoring.
             </div>
             <FCWithMetrics history={forecasts.ebitda.history} forecast={forecasts.ebitda.forecast} unit="$M" color="var(--violet)" peers={peerSeries('ebitda')}/>
           </div>
@@ -1198,7 +1198,7 @@ function ForecastsPanel({ forecasts, peerData = null, peerCompareList = [], peer
           <div className="stage-detail">
             <h5>Profitability Risk — net-loss quarters signal liquidity stress (compare with FCF below)</h5>
             <div style={{fontSize:10.5, color:"var(--ink-3)", marginBottom:8}}>
-              GAAP bottom line. Forecast: ${lastF?.toFixed(0)}M. Net loss quarters trigger inherent score uplift on liquidity and financial-reporting risks.
+              GAAP bottom line. Forecast: {window.fmtMoneyM(lastF, 0)}. Net loss quarters trigger inherent score uplift on liquidity and financial-reporting risks.
             </div>
             <ComparableChart history={forecasts.netIncome.history} forecast={forecasts.netIncome.forecast} unit="$M" color="var(--acc)" peers={peerSeries('netIncome')}/>
           </div>
@@ -1212,7 +1212,7 @@ function ForecastsPanel({ forecasts, peerData = null, peerCompareList = [], peer
           <div className="stage-detail">
             <h5>Liquidity Risk — negative cash-flow streaks signal cash-runway stress (compare with Net Income above)</h5>
             <div style={{fontSize:10.5, color:"var(--ink-3)", marginBottom:8}}>
-              CFO − CapEx. Forecast: ${lastF?.toFixed(0)}M. Negative FCF for two or more consecutive quarters escalates liquidity risk to HIGH.
+              CFO − CapEx. Forecast: {window.fmtMoneyM(lastF, 0)}. Negative FCF for two or more consecutive quarters escalates liquidity risk to HIGH.
             </div>
             <ComparableChart history={forecasts.fcf.history} forecast={forecasts.fcf.forecast} unit="$M" color="#4aad52" peers={peerSeries('fcf')}/>
           </div>
@@ -1238,7 +1238,7 @@ function ForecastsPanel({ forecasts, peerData = null, peerCompareList = [], peer
               <h5>{a.label || a.metric}</h5>
               <div style={{fontSize:10.5, color:"var(--ink-3)", marginBottom:8}}>
                 {a.ratio != null && `${(a.ratio * 100).toFixed(1)}% of ${baseLabel(a)}`}
-                {lastF != null && ` · 4Q forecast $${lastF.toFixed(2)}M`}
+                {lastF != null && ` · 4Q forecast ${window.fmtMoneyM(lastF, 2)}`}
                 {a.source === "uploaded" && " · from an uploaded financial statement"}
               </div>
               <FCWithMetrics history={a.history} forecast={a.forecast} unit={a.unit || "$M"} decimals={2} color="var(--violet)" peers={[]}/>

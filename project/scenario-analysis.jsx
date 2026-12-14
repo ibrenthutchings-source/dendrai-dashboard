@@ -24,9 +24,7 @@ const SCEN_TABS = [
 
 function saFmtM(v) {
   if (v == null || !Number.isFinite(v)) return "—";
-  const abs = Math.abs(v);
-  if (abs >= 1000) return `$${(v / 1000).toFixed(1)}B`;
-  return `$${Math.round(v)}M`;
+  return window.fmtMoneyM(v, 0);
 }
 
 function SaTooltip({ active, payload, label, formatter }) {
@@ -313,7 +311,7 @@ function MultiFactorStressTab({ data }) {
                 <td style={{ padding: "6px 8px", fontWeight: 500 }}>{r.label}</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.rev_decline_pts}%</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{(r.margin_compression_bps / 100).toFixed(1)} pts</td>
-                <td className="mono" style={{ padding: "6px 8px" }}>${r.revenue_at_risk_m}M</td>
+                <td className="mono" style={{ padding: "6px 8px" }}>{saFmtM(r.revenue_at_risk_m)}</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.stressed_fcf_margin_pct}%</td>
                 <td className="mono" style={{ padding: "6px 8px" }}>{r.headroom_remaining_pts}pt</td>
                 <td style={{ padding: "6px 8px" }}>

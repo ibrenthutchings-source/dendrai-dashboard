@@ -9,6 +9,14 @@
 
 window.RISK_ENGINE = (function () {
   'use strict';
+  // $ amount given in millions → "$850M" / "$1.3B" / "$1.2T" (rolls up past 1,000).
+  const fmtMoneyM = (v) => {
+    if (v == null || !Number.isFinite(Number(v))) return 'n/a';
+    const n = Number(v), a = Math.abs(n), s = n < 0 ? '−' : '';
+    if (a >= 1e6)  return `${s}$${(a / 1e6).toFixed(1)}T`;
+    if (a >= 1000) return `${s}$${(a / 1000).toFixed(1)}B`;
+    return `${s}$${Math.round(a)}M`;
+  };
 
   // ── Utilities ──────────────────────────────────────────────
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -1274,7 +1282,7 @@ window.RISK_ENGINE = (function () {
         { id: 'severe', label: 'Severe — Fast decline',    ...severePath },
       ],
       assumptions: [
-        `Starting from $${Math.round(cashM)}M of cash, we project forward using cash generated at today\'s rate (Base) and two worsening paths (Stress: 2 points less cash generated each quarter for 4 quarters, then steady; Severe: 4 points less each quarter for 4 quarters, then steady)`,
+        `Starting from ${fmtMoneyM(cashM)} of cash, we project forward using cash generated at today\'s rate (Base) and two worsening paths (Stress: 2 points less cash generated each quarter for 4 quarters, then steady; Severe: 4 points less each quarter for 4 quarters, then steady)`,
         'The "cash runs out" quarter is the first quarter the projected cash balance reaches zero. Credit lines, asset sales and new funding are not included',
         `The "loan condition broken" quarter uses the same warning level as the Reverse Stress Test: cash generated of ${(BREACH_FCF_MARGIN * 100).toFixed(0)}% of sales`,
         'Sales are held flat at the current quarterly level for this projection. See the Revenue Downside tab for the range of possible revenue outcomes',
@@ -1481,17 +1489,17 @@ window.RISK_ENGINE = (function () {
     return {
       'Chief Audit Executive': {
         sections: top3.map(r => `${r.id} ${r.name.split('—')[0].trim()}`),
-        summary: `${red.length > 0 ? `${red.length} RED risk${red.length>1?'s':''} require immediate remediation.` : 'No RED risks; amber risk management is the priority.'} Top priority: ${top3[0]?.name.split('—')[0].trim() || 'primary risk'} — highest score and velocity.${totalExposure != null ? ` Modeled revenue exposure across the register: $${totalExposure}M (Bear-case allocation).` : ''}`,
+        summary: `${red.length > 0 ? `${red.length} RED risk${red.length>1?'s':''} require immediate remediation.` : 'No RED risks; amber risk management is the priority.'} Top priority: ${top3[0]?.name.split('—')[0].trim() || 'primary risk'} — highest score and velocity.${totalExposure != null ? ` Modeled revenue exposure across the register: ${fmtMoneyM(totalExposure)} (Bear-case allocation).` : ''}`,
         headline: `Audit impact score derived from risk velocity and score distribution across ${risks.length} risks.`,
       },
       'Chief Financial Officer': {
         sections: finRisks.slice(0,3).map(r => `${r.id} ${r.name.split('—')[0].trim()}`),
-        summary: `Financial reporting risks: ${risks.filter(r=>r.category==='Financial Reporting').length} identified. ${risks.find(r=>r.category==='Financial Reporting'&&r.rag==='R')?'At least one financial reporting risk at RED — potential disclosure implications.':'Financial reporting risks within amber range; accruals and estimate review required.'}${finExposure != null ? ` Modeled revenue exposure: $${finExposure}M.` : ''}`,
+        summary: `Financial reporting risks: ${risks.filter(r=>r.category==='Financial Reporting').length} identified. ${risks.find(r=>r.category==='Financial Reporting'&&r.rag==='R')?'At least one financial reporting risk at RED — potential disclosure implications.':'Financial reporting risks within amber range; accruals and estimate review required.'}${finExposure != null ? ` Modeled revenue exposure: ${fmtMoneyM(finExposure)}.` : ''}`,
         headline: `M-score and accruals ratio are the primary financial reporting early-warning signals for this entity.`,
       },
       'Chief Operating Officer': {
         sections: opsRisks.slice(0,3).map(r => `${r.id} ${r.name.split('—')[0].trim()}`),
-        summary: `Operational risks: ${opsRisks.length} identified. Priority: KRI integration with GRC to ensure velocity signals are captured before risks breach amber thresholds.${opsExposure != null ? ` Modeled revenue exposure: $${opsExposure}M.` : ''}`,
+        summary: `Operational risks: ${opsRisks.length} identified. Priority: KRI integration with GRC to ensure velocity signals are captured before risks breach amber thresholds.${opsExposure != null ? ` Modeled revenue exposure: ${fmtMoneyM(opsExposure)}.` : ''}`,
         headline: `Operational risk KPIs should feed GRC risk register triggers; current coverage gap is the primary operational audit finding.`,
       },
     };

@@ -57,7 +57,7 @@ const _FAIR_RESOURCE_META = Object.fromEntries(_FAIR_RESOURCE_TYPES.map(r => [r.
 
 const _FAIR_SEVERITY_TONE = { P1: "bad", P2: "warn", P3: "neutral" };
 
-function _fmtM(v, digits = 2) { return v == null ? "—" : `$${Number(v).toFixed(digits)}M`; }
+function _fmtM(v, digits = 2) { return window.fmtMoneyM(v, digits); }
 function _fmtPct1(v) { return v == null ? "—" : `${Number(v).toFixed(1)}%`; }
 function _fmtDate(iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—"; }
 

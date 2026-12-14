@@ -47,7 +47,13 @@ const VELOCITY_THRESHOLD = 2.5;
 
 function fmt2(v) { return Number.isFinite(v) ? v.toFixed(1) : '—'; }
 function fmtInt(v) { return Number.isFinite(v) ? v.toLocaleString() : '—'; }
-function fmtUSD(v) { return Number.isFinite(v) ? `$${Math.round(v).toLocaleString()}` : '—'; }
+function fmtUSD(v) {
+  if (!Number.isFinite(v)) return '—';
+  const a = Math.abs(v), s = v < 0 ? '-' : '';
+  if (a >= 1e12) return `${s}$${(a / 1e12).toFixed(1)}T`;
+  if (a >= 1e9)  return `${s}$${(a / 1e9).toFixed(1)}B`;   // $1,000M and up is shown in billions
+  return `$${Math.round(v).toLocaleString()}`;
+}
 function truncate(s, n) { if (!s) return ''; return s.length > n ? `${s.slice(0, n - 1)}…` : s; }
 function ratingOf(rag) { return RATING_HEX[rag] ? rag : 'unrated'; }
 

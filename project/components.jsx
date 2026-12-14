@@ -194,6 +194,16 @@ function projectQuarters(risk) {
 // ---- clamp ----
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function fmt2(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+// Format an amount that is already in $ MILLIONS. Rolls up to the next name
+// once it passes 1,000 (1,250 → $1.3B; 1,200,000 → $1.2T) so a figure never
+// reads as "$1250M". `dp` is the precision for the M tier only.
+function fmtMoneyM(v, dp = 0) {
+  if (v == null || !Number.isFinite(Number(v))) return "—";
+  const n = Number(v), a = Math.abs(n), s = n < 0 ? "−" : "";
+  if (a >= 1e6)  return `${s}$${(a / 1e6).toFixed(1)}T`;
+  if (a >= 1000) return `${s}$${(a / 1000).toFixed(1)}B`;
+  return `${s}$${a.toFixed(dp)}M`;
+}
 function fmt$M(n) {
   if (n == null) return "—";
   const abs = Math.abs(n);
@@ -981,7 +991,7 @@ Object.assign(window, {
   Icon, DendraiMark, DendraiWordmark, Pill, RAGChip, VelocityPill, Sparkline, AuditorTakeaway,
   scoreColor, scoreColorInk, ragFromScore,
   likelihoodFromCE, ceMultiplier, projectQuarters,
-  clamp, fmt2, fmt$M,
+  clamp, fmt2, fmt$M, fmtMoneyM,
   Empty, SectionLabel, BBTermHeader, AiReviewBanner, PersonaBriefBody,
   LiveBadge, RefreshBadge, usePolling,
   ScreenAccessGate, ScreenLoadingFallback,

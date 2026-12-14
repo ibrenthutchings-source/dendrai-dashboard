@@ -41,7 +41,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
             <div className="scen-metrics">
               <ScenM l="Sales change"     v={`${sc.revenue_impact_pct > 0 ? "+" : ""}${sc.revenue_impact_pct}%`}/>
               <ScenM l="Margin change"      v={`${sc.gross_margin_impact_bps > 0 ? "+" : ""}${(sc.gross_margin_impact_bps / 100).toFixed(1)} pts`}/>
-              <ScenM l="Sales at risk" v={sc.revenue_at_risk_m == null ? "—" : sc.revenue_at_risk_m >= 0 ? `$${sc.revenue_at_risk_m}M` : `−$${Math.abs(sc.revenue_at_risk_m)}M`}/>
+              <ScenM l="Sales at risk" v={sc.revenue_at_risk_m == null ? "—" : window.fmtMoneyM(sc.revenue_at_risk_m)}/>
               <ScenM l="Cash lasts"        v={`${sc.runway_days} days`}/>
             </div>
 
@@ -323,7 +323,7 @@ function HistoricalAnalogsGrid({ data }) {
 
             <div className="scen-metrics">
               <ScenM l="Sales change" v={`${h.revenue_impact_pct}%`}/>
-              <ScenM l="Sales at risk" v={`$${h.revenue_at_risk_m}M`}/>
+              <ScenM l="Sales at risk" v={window.fmtMoneyM(h.revenue_at_risk_m)}/>
             </div>
 
             <div className="scen-section">
@@ -384,7 +384,7 @@ function GsScoreChart({ ts, ragColor, ragInk }) {
 function GsExposureChart({ ts, ragColor }) {
   const haveMoney = ts.some(t => t.impact_$m > 0);
   const vals = ts.map(t => haveMoney ? t.impact_$m : t.likelihood * 100);
-  const fmt = v => haveMoney ? (v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`) : `${Math.round(v)}%`;
+  const fmt = v => haveMoney ? window.fmtMoneyM(v) : `${Math.round(v)}%`;
   const W = 440, H = 230, padL = 14, padR = 14, padT = 26, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const max = Math.max(...vals, 1) * 1.1;
@@ -537,7 +537,7 @@ function GreySwanCard({ data }) {
               </div>
               <div className="scen-m" style={{gridColumn: "span 2"}}>
                 <div className="l">What happens</div>
-                <div className="v">{t.impact}{t.impact_$m > 0 ? <span className="muted mono" style={{fontWeight: 400, marginLeft: 6, fontSize: 11}}>· ${t.impact_$m}M</span> : null}</div>
+                <div className="v">{t.impact}{t.impact_$m > 0 ? <span className="muted mono" style={{fontWeight: 400, marginLeft: 6, fontSize: 11}}>· {window.fmtMoneyM(t.impact_$m)}</span> : null}</div>
               </div>
             </div>
             <div className="gs-step-sig">
