@@ -477,33 +477,36 @@ function GreySwanCard({ data }) {
         <div className="gs-head-r">
           <div className="gs-arc">
             <div className="gs-arc-side">
-              <span className="rag-chip" style={{background: ragSoft[data.starting_rag], color: ragInk[data.starting_rag]}}>
+              <div className="gs-cell-top"><span className="rag-chip" style={{background: ragSoft[data.starting_rag], color: ragInk[data.starting_rag]}}>
                 {data.starting_rag === 'R' ? 'HIGH' : data.starting_rag === 'A' ? 'MEDIUM' : 'LOW'}
-              </span>
+              </span></div>
               <div className="gs-arc-val mono">{data.starting_score.toFixed(1)}</div>
               <div className="gs-arc-lab">Today</div>
             </div>
             <Icon name="chev-r" size={20} className="muted"/>
             <div className="gs-arc-side">
-              <span className="rag-chip" style={{background: ragSoft[data.ending_rag], color: ragInk[data.ending_rag]}}>
+              <div className="gs-cell-top"><span className="rag-chip" style={{background: ragSoft[data.ending_rag], color: ragInk[data.ending_rag]}}>
                 {data.ending_rag === 'R' ? 'HIGH' : data.ending_rag === 'A' ? 'MEDIUM' : 'LOW'}
-              </span>
+              </span></div>
               <div className="gs-arc-val mono" style={{color: ragInk[data.ending_rag]}}>{data.ending_score.toFixed(1)}</div>
               <div className="gs-arc-lab">In 90 days · projected</div>
             </div>
           </div>
-          {!(data.peak_impact_m > 0) && data.revenue_impact_pct != null && (
-            <div style={{marginTop: 12, textAlign: "center", padding: "8px 12px", background: "var(--red-soft)", borderRadius: 6}}>
-              <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Sales at risk · by day 90</div>
-              <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~{Math.abs(data.revenue_impact_pct)}% of a year's sales</div>
-              <div style={{fontSize: 10, color: "var(--ink-3)"}}>no revenue figure on file, so no dollar amount</div>
-            </div>
-          )}
-          {data.peak_impact_m > 0 && (
-            <div style={{marginTop: 12, textAlign: "center", padding: "8px 12px", background: "var(--red-soft)", borderRadius: 6}}>
-              <div style={{fontSize: 10, color: "var(--ink-3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 2}}>Sales at risk · by day 90</div>
-              <div className="mono" style={{fontSize: 18, fontWeight: 600, color: "var(--red-ink)"}}>~{data.peak_impact_m >= 1000 ? `$${(data.peak_impact_m / 1000).toFixed(1)}B` : `$${data.peak_impact_m}M`}</div>
-              <div style={{fontSize: 10, color: "var(--ink-3)"}}>about {Math.abs(data.revenue_impact_pct)}% of a year's sales</div>
+          {(data.peak_impact_m > 0 || data.revenue_impact_pct != null) && (
+            <div className="gs-risk">
+              <div className="gs-risk-cell">
+                <div className="gs-cell-top">Sales at risk · day 90</div>
+                <div className="gs-arc-val mono" style={{color: "var(--red-ink)"}}>
+                  {data.peak_impact_m > 0
+                    ? `~${data.peak_impact_m >= 1000 ? `$${(data.peak_impact_m / 1000).toFixed(1)}B` : `$${data.peak_impact_m}M`}`
+                    : `~${Math.abs(data.revenue_impact_pct)}%`}
+                </div>
+                <div className="gs-arc-lab">
+                  {data.peak_impact_m > 0
+                    ? `about ${Math.abs(data.revenue_impact_pct)}% of a year's sales`
+                    : "of a year's sales · no $ figure on file"}
+                </div>
+              </div>
             </div>
           )}
         </div>
