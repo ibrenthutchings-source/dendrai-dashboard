@@ -2575,8 +2575,10 @@ def run_full_analysis(
 
     # ── 10b. Fitted Bear / Base / Bull probabilities (own revenue history) ───
     try:
-        from scenario_probability import fit_scenario_probabilities
-        result["scenario_probabilities"] = fit_scenario_probabilities(rev_q or [])
+        from scenario_probability import fit_scenario_probabilities, fetch_long_revenue_history
+        # The loaded XBRL keeps ~5 years; the fit needs the full history (falls back to it if EDGAR is unreachable)
+        long_q = fetch_long_revenue_history(cik) if cik else []
+        result["scenario_probabilities"] = fit_scenario_probabilities(long_q if len(long_q) > len(rev_q or []) else (rev_q or []))
     except Exception as e:  # never block the analysis; the UI falls back to labelled judgement numbers
         result["scenario_probabilities"] = {"fitted": False, "reason": f"fit failed: {e}"}
 

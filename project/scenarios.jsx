@@ -109,6 +109,9 @@ function ScenarioOdds({ scenarios }) {
       <div className="scen-odds-title">
         How likely is each case over the next 12 months?
         <span className={"scen-odds-badge" + (fitted ? " fitted" : "")}>{fitted ? "Statistically fitted" : "Judgement estimate"}</span>
+        {fitted && fit?.reliability && fit.reliability !== "good" && (
+          <span className="scen-odds-badge warn">{fit.reliability === "low" ? "Low reliability" : fit.reliability === "fair" ? "Fair reliability" : "Not back-tested"}</span>
+        )}
       </div>
       <div className="scen-odds-bar" role="img" aria-label={cases.map(c => lab[c.id] + " " + c.probability_pct + "%").join(", ")}>
         {cases.map(c => (

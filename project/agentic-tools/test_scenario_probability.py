@@ -33,6 +33,7 @@ assert r["backtest"]["n"] >= 8, r["backtest"]
 # calibration on data where the model is true: coverage is near nominal on average (short samples run a little low)
 cov = np.mean([fit_scenario_probabilities(make(52, seed=s))["backtest"]["coverage_80"] for s in range(8)])
 assert 0.62 <= cov <= 0.92, cov
+assert r["reliability"] in ("good", "fair", "low")
 print("fitted ok:", p, "persistence", r["model"]["persistence"], "backtest", r["backtest"], f"{dt:.1f}s")
 
 # more volatile company -> wider spread -> larger Bear and Bull probabilities
