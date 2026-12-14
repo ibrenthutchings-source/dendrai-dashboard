@@ -1987,7 +1987,7 @@ function App() {
         profileRef.current = {
           ...RISK_ENGINE.refreshForRisks(templateProfile, allRisks, cfg.ticker, industry,
             // News, regulatory-feed and economic-indicator signals from this run steer which Grey Swan is chosen and how big it is
-            { fitted: mcpResult.scenario_probabilities || null, signals: currentRssSignals.map(x => ({ src: x.src, title: x.title, label: x.label, snippet: x.snippet, feedName: x.feedName, relevance: x.relevance, velocity: x.velocity, delta: x.delta, rag: x.rag })) }),
+            { fitted: mcpResult.scenario_probabilities || null, events: mcpResult.event_probabilities || null, signals: currentRssSignals.map(x => ({ src: x.src, title: x.title, label: x.label, snippet: x.snippet, feedName: x.feedName, relevance: x.relevance, velocity: x.velocity, delta: x.delta, rag: x.rag })) }),
           notAssessed: scored.notAssessed, evidenceMaps, factorsResult: _factorsResult,
           eventRouting: _eventRouting, dataQuality,
         };
@@ -3348,6 +3348,7 @@ function App() {
               reverseStress={hasRun ? profile.reverseStress : null}
               historicalAnalogs={hasRun ? profile.historicalAnalogs : null}
               governanceScenario={hasRun ? profile.governanceScenario : null}
+              eventProbabilities={hasRun ? profile.eventProbabilities : null}
               ticker={cfg.ticker || ""} />
           </div>
           </ScreenAccessGate>

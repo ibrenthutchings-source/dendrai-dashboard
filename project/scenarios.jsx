@@ -2,7 +2,7 @@
    Scenarios panel — Bear / Base / Bull stress test
    ============================================================ */
 
-function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, ticker }) {
+function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker }) {
   const [off, setOff] = React.useState({}); // scenarios the user has un-ticked for print / download
   if (!scenarios) return <Empty>Run the risk loop to fill in these scenarios. Once the most likely case is set, the Bear (worse) and Bull (better) cases are built automatically from economic indicators.</Empty>;
   const exportItems = [
@@ -23,6 +23,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
       </div>
 
       <ScenarioOdds scenarios={scenarios}/>
+      <EventOdds data={eventProbabilities}/>
       <ScenarioExportBar items={exportItems} off={off} setOff={setOff} ticker={ticker}/>
 
       <div className="scen-grid">
@@ -93,7 +94,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
   );
 }
 
-const gsPct = v => (v < 1 ? "<1%" : v + "%");
+const gsPct = v => (v < 1 && Number.isInteger(v) ? "<1%" : (v < 10 && !Number.isInteger(v) ? v.toFixed(1) : Math.round(v)) + "%");
 
 // ---------- How likely is each case? ----------
 function ScenarioOdds({ scenarios }) {
@@ -133,6 +134,40 @@ function ScenarioOdds({ scenarios }) {
       {(fit?.warnings || []).map((w, i) => <div key={i} className="scen-odds-warn">⚠ {w}</div>)}
       {!fitted && cases[0].probability_fit_note && <div className="scen-odds-warn">{cases[0].probability_fit_note}</div>}
       <div className="scen-odds-note">{cases[0].probability_basis}</div>
+    </div>
+  );
+}
+
+// ---------- Fitted chances of filing events (restatement, auditor change, late report, cyber) ----------
+function EventOdds({ data }) {
+  if (!data) return null;
+  if (!data.fitted) {
+    return data.reason ? <div className="scen-odds"><div className="scen-odds-title">Chance of reporting problems <span className="scen-odds-badge">Not fitted</span></div><div className="scen-odds-note">{data.reason}</div></div> : null;
+  }
+  const rows = ["restatement", "auditor", "late_filing", "cyber"].map(k => ({ k, ...data.events[k] })).filter(r => r.label);
+  const top = Math.max(...rows.map(r => Math.max(r.hi, r.typical_pct)), 1);
+  const m = data.model || {};
+  return (
+    <div className="scen-odds">
+      <div className="scen-odds-title">
+        How likely is this company to report a problem in the next 12 months?
+        <span className="scen-odds-badge fitted">Statistically fitted</span>
+      </div>
+      <div className="ev-table">
+        <div className="ev-row ev-head"><span>Event</span><span>This company</span><span>Average company studied</span><span/></div>
+        {rows.map(r => (
+          <div key={r.k} className="ev-row">
+            <span>{r.label}{r.base_rate_only ? <em> · base rate only</em> : null}</span>
+            <span><b>{gsPct(r.pct)}</b> <em>({gsPct(r.lo)}–{gsPct(r.hi)})</em></span>
+            <span>{gsPct(r.typical_pct)}</span>
+            <span className="ev-bar"><i style={{width: (r.pct / top * 100) + "%"}}/><u style={{left: (r.typical_pct / top * 100) + "%"}}/></span>
+          </div>
+        ))}
+      </div>
+      {(data.warnings || []).map((w, i) => <div key={i} className="scen-odds-warn">⚠ {w}</div>)}
+      <div className="scen-odds-note">
+        Fitted on {m.company_years} company-years from {m.companies} SEC-listed companies (data through {m.data_through}), using the numbers in each annual report and the company's filing record. The range reflects uncertainty in the fit. Based on the report for the year ended {data.as_of_report}. Checked on later years the model had not seen; the cyber figure is a plain base rate because the SEC rule only began in December 2023. It does not see allegations or news.
+      </div>
     </div>
   );
 }
@@ -425,7 +460,8 @@ function GreySwanCard({ data }) {
           <div className="gs-sub">
             <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
             <span className="muted"> · </span>
-            <span className="mono" style={{color: "var(--ink-3)"}} title={data.probability_basis}>{data.probability}</span>
+            <span className="mono" style={{color: "var(--ink-3)"}} title={data.probability_basis}>{data.probability}{data.probability_range ? ` (${gsPct(data.probability_range[0])}–${gsPct(data.probability_range[1])})` : ""}</span>
+            <span className={"scen-odds-badge" + (data.probability_method === "fitted" ? " fitted" : "")}>{data.probability_method === "fitted" ? "fitted" : "judgement"}</span>
           </div>
           {data.as_of && (
             <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>

@@ -2582,6 +2582,14 @@ def run_full_analysis(
     except Exception as e:  # never block the analysis; the UI falls back to labelled judgement numbers
         result["scenario_probabilities"] = {"fitted": False, "reason": f"fit failed: {e}"}
 
+    # ── 10c. Fitted chances of restatement / auditor change / late filing / cyber incident ─
+    try:
+        from event_model import score_cik
+        result["event_probabilities"] = score_cik(cik, sic) if cik and not result.get("is_private") else \
+            {"fitted": False, "reason": "private company: no SEC filing record"}
+    except Exception as e:
+        result["event_probabilities"] = {"fitted": False, "reason": f"scoring failed: {e}"}
+
     # ── 11. Analyst KPI Series (EPS, OpMargin, NetIncome, FCF, EBITDA) ───────
     q_series = extract_quarterly_series(xbrl, forecast_metric)
     result["analyst_series"] = compute_analyst_series(xbrl, q_series or [], macro_info, forecast_horizon,

@@ -215,5 +215,17 @@ console.log("peer-evidence tests passed");
   const unfit = rr({ fitted: { fitted: false, reason: 'only 9 unbroken quarters' } });
   assert.ok(unfit.every(x => x.probability_method === 'judgement' && /only 9 unbroken/.test(x.probability_fit_note)));
   assert.equal(unfit.reduce((t, x) => t + x.probability_pct, 0), 100);
+  // Fitted event chances replace the Grey Swan's judgement number only when its event is one the model covers
+  const evs = { fitted: true, as_of_report: '2026-01-31', model: { company_years: 9000, companies: 900, data_through: '2026-12-01' },
+    events: { restatement: { label: 'r', pct: 3.4, lo: 2.1, hi: 5.2, typical_pct: 1.6, auc: 0.71, events_in_training: 140 },
+              cyber: { label: 'c', pct: 4.0, lo: 3, hi: 5, typical_pct: 4.0, base_rate_only: true, events_in_training: 40 } } };
+  const gsRows = (maps, ctx) => R.refreshForRisks({ ratios: { rev: 5e9 } }, R.scoreTaxonomy([maps]).risks, 'T', 'Generic', ctx).greySwan;
+  const restated = gsRows({ 'TX-FRQ': [ev(1.4)], 'TX-AUD': [ev(1.0)] }, { events: evs });
+  assert.match(restated.name, /restatement/i);
+  assert.equal(restated.probability_pct, 3.4); assert.equal(restated.probability_method, 'fitted'); assert.deepEqual(restated.probability_range, [2.1, 5.2]);
+  assert.match(restated.probability_basis, /9000 company-years/);
+  const funding = gsRows({ 'TX-LIQ': [ev(1.0)], 'TX-CAP': [ev(0.7)] }, { events: evs });
+  assert.notEqual(funding.probability_method, 'fitted', 'an event the model does not cover keeps its judgement estimate');
+  assert.equal(gsRows({ 'TX-FRQ': [ev(1.4)], 'TX-AUD': [ev(1.0)] }, { events: { fitted: false } }).probability_method, undefined);
   console.log("grey swan tests passed");
 }

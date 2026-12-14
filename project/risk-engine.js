@@ -581,6 +581,28 @@ window.RISK_ENGINE = (function () {
     return scenarios;
   }
 
+  // ── Fitted chances of reporting events (restatement, auditor change, late filing, cyber) ──
+  // From the backend's event model (event_model.py), fitted on SEC filings. Replaces the Grey Swan's
+  // judgement probability when the chosen event is one the model covers.
+  const GS_EVENT_FIT = {
+    'Restatement and auditor resignation destroy trust in our reports': { key: 'restatement', what: 'files a restatement notice (8-K Item 4.02)' },
+    'Ransomware attack takes core systems offline for weeks': { key: 'cyber', what: 'reports a material cyber incident to the SEC (8-K Item 1.05)',
+      caveat: 'A weeks-long shutdown is only the severe end of such incidents, so the true chance of this exact event is lower than the figure shown.' },
+  };
+  function applyFittedEvents(gs, events) {
+    if (!gs || !events || !events.fitted) return gs;
+    const m = GS_EVENT_FIT[gs.name];
+    const ev = m && events.events && events.events[m.key];
+    if (!ev) return gs;
+    const mod = events.model || {};
+    gs.probability_pct = ev.pct; gs.probability_range = [ev.lo, ev.hi];
+    gs.probability = `${ev.pct}% in the next 12 months`; gs.probability_method = 'fitted';
+    gs.probability_basis = ev.base_rate_only
+      ? `Base rate from SEC filings: ${ev.events_in_training} of the companies we studied reported an incident since the rule began in December 2023 (range ${ev.lo}% to ${ev.hi}%). There is too little history to adjust for company details. ${m.caveat || ''}`
+      : `Fitted on ${mod.company_years} company-years of SEC filings from ${mod.companies} companies (${ev.events_in_training} such events), through ${mod.data_through}. Chance that a company with this one's size, growth, profits, debt, accruals and filing record ${m.what} in the next 12 months. A typical company: ${ev.typical_pct}%. Tested on later years the model had not seen: AUC ${ev.auc} (0.5 is a coin flip, 1.0 is perfect). It does not see allegations or news, which the Grey Swan's choice of event does.`;
+    return gs;
+  }
+
   // ── Grey Swan exogenous event library ──────────────────────
   // These are EXOGENOUS tail events — plausible but not yet in the risk register.
   // Each industry gets at least one event. The anchor risk from the register is used
@@ -2024,7 +2046,8 @@ window.RISK_ENGINE = (function () {
       closure: buildClosure(risks), loop: buildLoop(risks),
       riskFlow: buildRiskFlow(risks, industry, maps),
       personas: buildPersonas(risks, ticker),
-      greySwan: buildGreySwan(risks, ratios, ticker, industry, ctx),
+      greySwan: applyFittedEvents(buildGreySwan(risks, ratios, ticker, industry, ctx), ctx?.events),
+      eventProbabilities: ctx?.events || null,
       swanContext: ctx,
       reverseStress: buildReverseStressTest(risks, ratios, ticker, industry),
       governanceScenario: buildGovernanceScenario(risks, ratios, ticker, industry),

@@ -3281,3 +3281,11 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .scen-odds-warn { margin-top: 6px; font-size: 11px; color: var(--amber-ink); }
 
 .scen-odds-badge.warn { color: var(--amber-ink); border-color: var(--amber); }
+
+.ev-table { display: grid; gap: 4px; margin-top: 4px; }
+.ev-row { display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(110px, 1fr) minmax(90px, .8fr) minmax(80px, 1.4fr); gap: 10px; align-items: center; font-size: 11.5px; color: var(--ink-2); }
+.ev-row em { color: var(--ink-3); font-style: normal; font-size: 10.5px; }
+.ev-head { font-family: "Geist Mono", monospace; font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
+.ev-bar { position: relative; height: 8px; background: var(--line); border-radius: 4px; }
+.ev-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--amber); border-radius: 4px; }
+.ev-bar u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink-2); text-decoration: none; }

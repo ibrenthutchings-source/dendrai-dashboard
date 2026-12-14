@@ -93,14 +93,32 @@ def quarters_from_facts(us_gaap: dict) -> list:
     return [{"quarter_end": e, "value": v} for e, (_, v) in sorted(quarters.items())][-MAX_QUARTERS:]
 
 
+_FACTS_CACHE: dict = {}
+
+
+def fetch_company_facts(cik) -> dict:
+    """EDGAR company facts for a CIK ({} if unreachable). Kept for the last few companies so the revenue
+    fit and the event model (which both need it) share one download."""
+    key = str(cik).strip().zfill(10)
+    if key in _FACTS_CACHE:
+        return _FACTS_CACHE[key]
+    try:
+        import edgar_tool
+        r = edgar_tool._get_safe(f"{edgar_tool.DATA_BASE}/api/xbrl/companyfacts/CIK{key}.json")
+        facts = r.json() if r is not None else {}
+    except Exception:
+        facts = {}
+    if facts:
+        if len(_FACTS_CACHE) >= 3:
+            _FACTS_CACHE.pop(next(iter(_FACTS_CACHE)))
+        _FACTS_CACHE[key] = facts
+    return facts
+
+
 def fetch_long_revenue_history(cik) -> list:
     """Full quarterly revenue history for a CIK, or [] if EDGAR is unreachable."""
     try:
-        import edgar_tool
-        r = edgar_tool._get_safe(f"{edgar_tool.DATA_BASE}/api/xbrl/companyfacts/CIK{str(cik).strip().zfill(10)}.json")
-        if r is None:
-            return []
-        return quarters_from_facts(r.json().get("facts", {}).get("us-gaap", {}))
+        return quarters_from_facts(fetch_company_facts(cik).get("facts", {}).get("us-gaap", {}))
     except Exception:
         return []
 
