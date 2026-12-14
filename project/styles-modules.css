@@ -3302,3 +3302,40 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .ev-bar { position: relative; height: 8px; background: var(--line); border-radius: 4px; }
 .ev-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--amber); border-radius: 4px; }
 .ev-bar u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink-2); text-decoration: none; }
+
+/* ==========================================================================
+   Typography normalisation
+   Tier 1 · section headers / card titles: sans, 13px, 600, sentence case
+            (always larger than the 11.5–12px body text beneath them)
+   Tier 2 · field & column labels: mono, 10.5px, 500, UPPERCASE, one tracking
+   Tier 3 · body text is untouched
+   ========================================================================== */
+.rep-section h3,
+.cem-section-lbl,
+.gs-chart-title,
+.gs-why-title,
+.scen-section .lbl,
+.rar-ctrl-detail-head,
+.bb-panel .fcst-card .ttl,
+.bb-panel .sec-lbl,
+.bb-section-sep {
+  font-family: "Geist", "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px; font-weight: 600; letter-spacing: -0.005em;
+  text-transform: none; color: var(--ink);
+}
+.gs-chart-title span { font-size: 11.5px; font-weight: 400; color: var(--ink-3); }
+
+.cem-meta .ml, .stage-stat .l, .s3-res-label, .persona-pick-label,
+.sent-comm-lbl, .scen-m .l, .flow-leg-lbl, .risk-detail-metric .l,
+.risk-detail-lbl, .gs-foot-col .lbl, .gs-foot-sublbl, .gs-step-action-lbl,
+.gs-cell-top, .gs-arc-lab, .gs-why-kind, .rar-detail-label, .aud-tk-label,
+.board-stat-label, .board-narrative > summary, .bb-ticker-label,
+.scope-gantt-sprint-lbl, .sevmatrix-xlabel, .sevmatrix-ylabel, .ev-head,
+.rss-art-th, .rtable th, .rep-table th, .rar-thead, .ubo-lat-table th,
+.gov-info-label {
+  font-family: "Geist Mono", monospace;
+  font-size: 10.5px; font-weight: 500; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-3);
+}
+/* captions under the big numbers stay sentence-case so they read as text */
+.gs-arc-lab { text-transform: none; letter-spacing: 0; font-size: 10.5px; }
