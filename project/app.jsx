@@ -1057,6 +1057,45 @@ function App() {
     }).catch(() => {});
   }, [tweaks.accent, tweaks.density, tweaks.colorScheme, tweaks.digestFrequency]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- Resizable panels: left navigation, right panel, AI chat, top band.
+  // Kept in localStorage straight away (works signed-out / without a database) and saved to the
+  // account (auth.users.preferences.panelSizes) so sizes follow the user across browsers. ----
+  const [panelSizes, setPanelSizes] = useState(() => {
+    try { return window.cleanPanelSizes(JSON.parse(localStorage.getItem("dendrai.panelSizes") || "null")); } catch { return {}; }
+  });
+  const panelSizesRef = useRef(panelSizes);
+  panelSizesRef.current = panelSizes;
+  const panelSaveTimer = useRef(null);
+  useEffect(() => {
+    if (auth?.user === undefined) return;
+    const saved = window.cleanPanelSizes(auth?.user?.preferences?.panelSizes);
+    if (Object.keys(saved).length) {
+      setPanelSizes(saved);
+      try { localStorage.setItem("dendrai.panelSizes", JSON.stringify(saved)); } catch {}
+    }
+  }, [auth?.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panelLive = useCallback((key, v) => setPanelSizes(s => ({ ...s, [key]: v })), []);
+  const panelCommit = useCallback((key, v) => {
+    const next = { ...panelSizesRef.current };
+    if (v == null) delete next[key]; else next[key] = v;
+    setPanelSizes(next);
+    try { localStorage.setItem("dendrai.panelSizes", JSON.stringify(next)); } catch {}
+    if (!auth?.user) return;
+    clearTimeout(panelSaveTimer.current);
+    panelSaveTimer.current = setTimeout(() => {
+      fetch("/auth/users/me/preferences", {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ panelSizes: next }),
+      }).catch(() => {});
+    }, 400);
+  }, [auth?.user]);
+  const panelDef = window.panelDefaults(tweaks.density);
+  const navW  = panelSizes.navW  ?? panelDef.navW;
+  const railW = panelSizes.railW ?? panelDef.railW;
+  const chatW = panelSizes.chatW ?? panelDef.chatW;
+  const topH  = panelSizes.topH ?? null;
+  const topRef = useRef(null);
+
   // ---- Logging helper ----
   const log = useCallback((msg) => {
     const entry = { ts: new Date().toISOString(), msg };
@@ -2755,7 +2794,16 @@ function App() {
         onChatToggle={() => setChatOpen(v => !v)} />
 
 
-      <div className={"app-body" + (activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) ? " has-rail" : "")}>
+      <div className={"app-body" + (activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) ? " has-rail" : "")}
+           style={{ "--nav-w": navW + "px", "--rail-w": railW + "px" }}>
+        <PaneResizer label="Resize left navigation" limitKey="navW" sign={1} value={navW}
+          style={{ left: navW - 3 }} getStart={() => navW}
+          onChange={v => panelLive("navW", v)} onCommit={v => panelCommit("navW", v)} onReset={() => panelCommit("navW", null)} />
+        {activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) && (
+          <PaneResizer label="Resize right panel" limitKey="railW" sign={-1} value={railW}
+            style={{ right: railW - 3 }} getStart={() => railW}
+            onChange={v => panelLive("railW", v)} onCommit={v => panelCommit("railW", v)} onReset={() => panelCommit("railW", null)} />
+        )}
         <LeftNav
           activeScreen={activeScreen}
           activeGovTab={activeGovTab}
@@ -2774,6 +2822,7 @@ function App() {
           }} />
 
         <main className="main" data-screen-label="Main canvas">
+        <div ref={topRef} className={"main-top" + (topH != null ? " is-sized" : "")} style={topH != null ? { height: topH } : undefined}>
         <WorkflowStrip
           activeScreen={activeScreen}
           activeGovTab={activeGovTab}
@@ -2794,6 +2843,10 @@ function App() {
             onNavigate={navigateToScreen}
             onAskChat={(question) => { setChatSeedQuestion(question); setChatOpen(true); }} />
         )}
+        </div>
+        <PaneResizer label="Resize top panel" orientation="horizontal" limitKey="topH" sign={1} value={topH}
+          getStart={() => topRef.current ? topRef.current.getBoundingClientRect().height : 120}
+          onChange={v => panelLive("topH", v)} onCommit={v => panelCommit("topH", v)} onReset={() => panelCommit("topH", null)} />
         <React.Suspense fallback={<ScreenLoadingFallback/>}>
 
           {/* ---- Configuration / Setup ---- */}
@@ -3544,7 +3597,10 @@ function App() {
         industry={cfg.industry}
         output={output}
         useDb={useDb} setUseDb={setUseDb}
-        seedQuestion={chatSeedQuestion} />
+        seedQuestion={chatSeedQuestion}
+        width={chatW}
+        onWidthChange={v => panelLive("chatW", v)}
+        onWidthCommit={v => panelCommit("chatW", v)} />
       <ToastHost />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={handleLeftNavigate} />
       </ErrorBoundary>

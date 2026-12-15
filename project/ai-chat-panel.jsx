@@ -49,7 +49,7 @@ function ChatMessage({ msg }) {
   );
 }
 
-function AiChatPanel({ open, onClose, provider = "claude", buttonLabel, ticker, industry, output, useDb = false, setUseDb, seedQuestion = null }) {
+function AiChatPanel({ open, onClose, provider = "claude", buttonLabel, ticker, industry, output, useDb = false, setUseDb, seedQuestion = null, width = 380, onWidthChange, onWidthCommit }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -220,7 +220,11 @@ function AiChatPanel({ open, onClose, provider = "claude", buttonLabel, ticker, 
   const entityLabel = ticker ? ` · ${ticker.toUpperCase()}` : "";
 
   return (
-    <div className={"ai-chat-panel" + (open ? " open" : "")} role="complementary" aria-label="AI Chat">
+    <div className={"ai-chat-panel" + (open ? " open" : "")} role="complementary" aria-label="AI Chat" style={{ width }}>
+      {open && onWidthChange && (
+        <window.PaneResizer label="Resize AI chat" limitKey="chatW" sign={-1} value={width} className="pane-resizer-chat"
+          getStart={() => width} onChange={onWidthChange} onCommit={onWidthCommit} onReset={() => onWidthCommit(380)} />
+      )}
       {/* Header */}
       <div className="ai-chat-header">
         <div className="ai-chat-header-info">

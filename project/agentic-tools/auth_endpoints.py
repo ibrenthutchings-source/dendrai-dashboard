@@ -744,6 +744,25 @@ def set_my_manager(req: SetManagerRequest, current_user: dict = Depends(get_curr
     return {"ok": True, "manager_id": req.manager_id}
 
 
+# Allowed range (px) of each resizable panel; mirrors PANEL_LIMITS in panel-resize.jsx.
+_PANEL_LIMITS = {"navW": (180, 420), "railW": (280, 760), "chatW": (300, 760), "topH": (36, 420)}
+
+
+def _clean_panel_sizes(raw: Any) -> Dict[str, int]:
+    """Keep only known panels with numeric sizes, clamped to their allowed range.
+    Anything else (unknown keys, strings, NaN, booleans) is dropped, so a bad request
+    cannot store junk in the account or break the layout on the next load."""
+    out: Dict[str, int] = {}
+    if not isinstance(raw, dict):
+        return out
+    for key, (lo, hi) in _PANEL_LIMITS.items():
+        v = raw.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+            continue
+        out[key] = int(round(min(hi, max(lo, v))))
+    return out
+
+
 @router.put("/users/me/preferences", summary="Save your own appearance preferences (self-service)")
 def set_my_preferences(prefs: Dict[str, Any] = Body(...), current_user: dict = Depends(get_current_user)):
     """
@@ -752,6 +771,8 @@ def set_my_preferences(prefs: Dict[str, Any] = Body(...), current_user: dict = D
     to defaults on every reload. Merged (not replaced) into any existing
     preferences; send only the keys that changed.
     """
+    if "panelSizes" in prefs:
+        prefs = {**prefs, "panelSizes": _clean_panel_sizes(prefs["panelSizes"])}
     ok = auth_db.set_preferences(current_user["id"], prefs)
     if not ok:
         raise HTTPException(status_code=500, detail="Could not save preferences")

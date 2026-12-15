@@ -240,20 +240,21 @@ a { color: inherit; text-decoration: none; }
 .ai-disclaimer svg { flex-shrink: 0; opacity: 0.7; }
 .app-body {
   display: grid;
-  grid-template-columns: 232px 1fr;
+  grid-template-columns: var(--nav-w, 232px) 1fr;
   grid-template-rows: 1fr;
   min-height: 0;
   overflow: hidden;
+  position: relative;
 }
 [data-density="compact"] .app-body {
-  grid-template-columns: 208px 1fr;
+  grid-template-columns: var(--nav-w, 208px) 1fr;
 }
 /* Pipeline screen, post-run: third column hosts the Live Register rail */
 .app-body.has-rail {
-  grid-template-columns: 232px 1fr 408px;
+  grid-template-columns: var(--nav-w, 232px) 1fr var(--rail-w, 408px);
 }
 [data-density="compact"] .app-body.has-rail {
-  grid-template-columns: 208px 1fr 372px;
+  grid-template-columns: var(--nav-w, 208px) 1fr var(--rail-w, 372px);
 }
 
 /* ============================================================

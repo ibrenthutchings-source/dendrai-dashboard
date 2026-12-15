@@ -3387,3 +3387,24 @@ button.gs-watch-row.on { background: var(--surface-2); box-shadow: inset 3px 0 0
 .gs-watch-name { font-size: 12.5px; line-height: 1.35; }
 .gs-watch-lead { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 999px; font-size: 10px; background: var(--acc-soft); color: var(--acc-ink); font-weight: 500; }
 @media (max-width: 900px) { .gs-watch-row { grid-template-columns: minmax(0, 1fr) 70px 70px 90px; gap: 8px; } }
+
+/* ---------------- Resizable panels ---------------- */
+.main-top { flex-shrink: 0; }
+.main-top.is-sized { overflow: auto; }
+.pane-resizer { position: absolute; z-index: 40; touch-action: none; outline: none; }
+.pane-resizer-v { top: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.pane-resizer-h { position: relative; flex-shrink: 0; height: 7px; margin: -3px 0; cursor: row-resize; z-index: 5; }
+.pane-resizer-chat { left: -3px; z-index: 160; }
+.pane-resizer-grip { position: absolute; background: transparent; border-radius: 2px; transition: background .12s; }
+.pane-resizer-v .pane-resizer-grip { left: 3px; top: 0; bottom: 0; width: 1px; }
+.pane-resizer-h .pane-resizer-grip { top: 3px; left: 0; right: 0; height: 1px; }
+.pane-resizer:hover .pane-resizer-grip,
+.pane-resizer:focus-visible .pane-resizer-grip,
+body.pane-resizing .pane-resizer:active .pane-resizer-grip { background: var(--acc); }
+.pane-resizer-v:hover .pane-resizer-grip, .pane-resizer-v:focus-visible .pane-resizer-grip { left: 2px; width: 3px; }
+.pane-resizer-h:hover .pane-resizer-grip, .pane-resizer-h:focus-visible .pane-resizer-grip { top: 2px; height: 3px; }
+body.pane-resizing { user-select: none; }
+body.pane-resizing-x, body.pane-resizing-x * { cursor: col-resize !important; }
+body.pane-resizing-y, body.pane-resizing-y * { cursor: row-resize !important; }
+/* below tablet width the layout is fixed by the breakpoints in styles.css, so there is nothing to drag */
+@media (max-width: 900px) { .pane-resizer-v:not(.pane-resizer-chat) { display: none; } }
