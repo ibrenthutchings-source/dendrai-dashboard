@@ -86,7 +86,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         ))}
       </div>
 
-      {greySwan && <div data-scen-id="grey-swan"><GreySwanCard data={greySwan}/></div>}
+      {greySwan && <div data-scen-id="grey-swan"><GreySwanCard data={greySwan} ticker={ticker}/></div>}
       {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
       {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
       {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs}/></div>}
@@ -438,8 +438,97 @@ function GsWhy({ sel, builtFrom }) {
   );
 }
 
+// ---------- GREY SWAN — chance it happens in the next 12 months, with the trend across runs ----------
+// Pure: compares this run's chance with the earlier recorded runs of the SAME event. A different event
+// is never compared (a change in the chosen event is not a change in likelihood).
+function gsTrend(data, history) {
+  if (!Array.isArray(history)) return { kind: "unavailable" };
+  const cur = data.probability_pct;
+  const prior = history.filter(h => h.as_of !== data.as_of);          // history is newest-first
+  if (!prior.length) return { kind: "first" };
+  const same = prior.filter(h => h.event_name === data.name);
+  if (!same.length) return { kind: "event_changed", last: prior[0] };
+  const last = same[0];
+  const delta = cur - last.probability_pct;
+  const series = [...same.slice(0, 5).reverse().map(h => h.probability_pct), cur];
+  return { kind: Math.abs(delta) < 0.5 ? "flat" : delta > 0 ? "up" : "down", delta, last, series };
+}
+
+function GsSpark({ series, color }) {
+  const W = 88, H = 28, P = 3;
+  const lo = Math.min(...series), hi = Math.max(...series), span = Math.max(hi - lo, 1);
+  const pts = series.map((v, i) => [P + (i * (W - 2 * P)) / Math.max(series.length - 1, 1), H - P - ((v - lo) / span) * (H - 2 * P)]);
+  const last = pts[pts.length - 1];
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={"Chance by run: " + series.map(v => gsPct(v)).join(", ")}>
+      <polyline points={pts.map(p => p.join(",")).join(" ")} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round"/>
+      <circle cx={last[0]} cy={last[1]} r="2.6" fill={color}/>
+    </svg>
+  );
+}
+
+function GsLikelihood({ data, ticker }) {
+  const [history, setHistory] = React.useState(undefined);   // undefined = loading, null = unavailable
+  React.useEffect(() => {
+    if (!ticker || !data.as_of || !(window.MCP && window.MCP.fetchGreySwanHistory)) { setHistory(null); return; }
+    let live = true;
+    window.MCP.fetchGreySwanHistory(ticker).then(r => live && setHistory(r.history || [])).catch(() => live && setHistory(null));
+    return () => { live = false; };
+  }, [ticker, data.as_of, data.name]);
+
+  const pct = data.probability_pct;
+  const big = pct != null ? gsPct(pct) : String(data.probability || "—").split(" ")[0];
+  const fitted = data.probability_method === "fitted";
+  const t = history === undefined ? { kind: "loading" } : gsTrend(data, history || null);
+  const rising = t.kind === "up", falling = t.kind === "down";
+  const col = rising ? "var(--red-ink)" : falling ? "var(--green-ink)" : "var(--ink-2)";
+  const fmtDelta = d => (d > 0 ? "+" : "") + d.toFixed(1).replace(/\.0$/, "") + " pts";
+  const when = iso => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  let trendLine = null, trendSub = null;
+  if (t.kind === "up" || t.kind === "down") {
+    trendLine = `${rising ? "▲" : "▼"} ${fmtDelta(t.delta)} since the last run`;
+    trendSub = `was ${gsPct(t.last.probability_pct)} on ${when(t.last.as_of)}`;
+  } else if (t.kind === "flat") {
+    trendLine = "● Little changed since the last run";
+    trendSub = `was ${gsPct(t.last.probability_pct)} on ${when(t.last.as_of)}`;
+  } else if (t.kind === "first") {
+    trendLine = "First run recorded";
+    trendSub = "The trend appears after the next run.";
+  } else if (t.kind === "event_changed") {
+    trendLine = "Different event from the last run";
+    trendSub = `Last run assessed “${t.last.event_name}” at ${gsPct(t.last.probability_pct)}, so the two are not compared.`;
+  } else if (t.kind === "unavailable") {
+    trendSub = "Trend unavailable (no saved run history).";
+  }
+
+  return (
+    <div className="gs-lik">
+      <div className="gs-lik-main">
+        <div className="gs-lik-label">Chance this happens in the next 12 months</div>
+        <div className="gs-lik-row">
+          <span className="gs-lik-pct mono" title={data.probability_basis}>{big}</span>
+          <span className="gs-lik-meta">
+            {data.probability_range && <span className="mono">range {gsPct(data.probability_range[0])}–{gsPct(data.probability_range[1])}</span>}
+            <span className={"scen-odds-badge" + (fitted ? " fitted" : "")}>{fitted ? "fitted" : "judgement"}</span>
+          </span>
+        </div>
+      </div>
+      {(trendLine || trendSub) && (
+        <div className="gs-lik-trend">
+          <div>
+            {trendLine && <div className="gs-lik-trend-line" style={{ color: col }}>{trendLine}</div>}
+            {trendSub && <div className="gs-lik-trend-sub">{trendSub}</div>}
+          </div>
+          {t.series && t.series.length > 1 && <GsSpark series={t.series} color={col === "var(--ink-2)" ? "var(--ink-3)" : col}/>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- GREY SWAN / AI GOVERNANCE — 90-day cascade timeline ----------
-function GreySwanCard({ data }) {
+function GreySwanCard({ data, ticker }) {
   const ragColor = { R: "var(--red)",       A: "var(--amber)",       G: "var(--green)" };
   const ragInk   = { R: "var(--red-ink)",   A: "var(--amber-ink)",   G: "var(--green-ink)" };
   const ragSoft  = { R: "var(--red-soft)",  A: "var(--amber-soft)",  G: "var(--green-soft)" };
@@ -448,6 +537,7 @@ function GreySwanCard({ data }) {
 
   return (
     <div className="grey-swan">
+      <GsLikelihood data={data} ticker={ticker}/>
       <div className="gs-head">
         <div className="gs-head-l">
           <div className="gs-tag">
@@ -459,9 +549,6 @@ function GreySwanCard({ data }) {
           <div className="gs-name">{data.name}</div>
           <div className="gs-sub">
             <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
-            <span className="muted"> · </span>
-            <span className="mono" style={{color: "var(--ink-3)"}} title={data.probability_basis}>{data.probability}{data.probability_range ? ` (${gsPct(data.probability_range[0])}–${gsPct(data.probability_range[1])})` : ""}</span>
-            <span className={"scen-odds-badge" + (data.probability_method === "fitted" ? " fitted" : "")}>{data.probability_method === "fitted" ? "fitted" : "judgement"}</span>
           </div>
           {data.as_of && (
             <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>

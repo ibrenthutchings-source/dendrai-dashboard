@@ -825,6 +825,22 @@ CREATE TABLE IF NOT EXISTS token_usage_calls (
     username           TEXT
 );
 
+-- Grey Swan "chance in the next 12 months" per run, so the Scenarios screen can show
+-- whether the likelihood is rising or falling. One row per built grey swan (as_of is
+-- when the loop built it); a later save of the same run updates that row in place.
+CREATE TABLE IF NOT EXISTS grey_swan_probability_history (
+    id            SERIAL PRIMARY KEY,
+    ticker        TEXT NOT NULL,
+    event_name    TEXT NOT NULL,
+    probability_pct NUMERIC NOT NULL,
+    range_lo      NUMERIC,
+    range_hi      NUMERIC,
+    method        TEXT,                     -- fitted | judgement
+    as_of         TIMESTAMPTZ NOT NULL,
+    recorded_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (ticker, as_of)
+);
+
 -- Async AI jobs (submit -> poll): long Claude calls run in the background and the
 -- browser polls GET /ai/jobs/{id}. Stored in the DB, not memory, so any worker can
 -- answer a poll. dedupe_key lets a repeat submit attach to the run already in flight.
@@ -6325,6 +6341,43 @@ def get_token_usage_summary(days: int = 30) -> dict:
                 }
                 return {"days": days, "rows": rows, "totals": totals}
     return _run(_do) or {"days": days, "rows": [], "totals": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "calls": 0}}
+
+
+def record_grey_swan_probability(ticker: str, event_name: str, pct: float, lo: Optional[float],
+                                 hi: Optional[float], method: Optional[str], as_of: str) -> None:
+    """Upsert this run's grey swan likelihood (keyed on ticker + build time)."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO grey_swan_probability_history
+                           (ticker, event_name, probability_pct, range_lo, range_hi, method, as_of)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (ticker, as_of) DO UPDATE SET
+                           event_name = EXCLUDED.event_name, probability_pct = EXCLUDED.probability_pct,
+                           range_lo = EXCLUDED.range_lo, range_hi = EXCLUDED.range_hi,
+                           method = EXCLUDED.method, recorded_at = NOW()""",
+                    (ticker.upper(), event_name, pct, lo, hi, method, as_of),
+                )
+    _run(_do)
+
+
+def get_grey_swan_probability_history(ticker: str, limit: int = 8) -> list:
+    """Most recent runs first: [{event_name, probability_pct, range_lo, range_hi, method, as_of}]."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT event_name, probability_pct, range_lo, range_hi, method, as_of
+                       FROM grey_swan_probability_history WHERE ticker = %s
+                       ORDER BY as_of DESC LIMIT %s""",
+                    (ticker.upper(), limit),
+                )
+                return [{"event_name": r[0], "probability_pct": float(r[1]),
+                         "range_lo": float(r[2]) if r[2] is not None else None,
+                         "range_hi": float(r[3]) if r[3] is not None else None,
+                         "method": r[4], "as_of": r[5].isoformat()} for r in cur.fetchall()]
+    return _run(_do, default=[])
 
 
 # ── Async AI jobs + Message Batches (see ai_jobs.py / ai_batch.py) ───────────────

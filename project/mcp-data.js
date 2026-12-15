@@ -433,6 +433,11 @@ window.MCP = (function () {
     });
   }
 
+  /** Grey swan 12-month likelihood from each recorded run, newest first: { history: [{event_name, probability_pct, range_lo, range_hi, method, as_of}] }. */
+  async function fetchGreySwanHistory(ticker) {
+    return _get(`/history/grey-swan-probability/${encodeURIComponent(ticker)}`);
+  }
+
   /** Per-risk score history over prior completed runs: { risks: {risk_ref: [{score,run_at}]} }. */
   async function fetchRiskHistory(ticker) {
     return _get(`/history/runs/${encodeURIComponent(ticker)}/risk-trend?limit=5`);
@@ -1381,6 +1386,7 @@ window.MCP = (function () {
     fetchMyScheduledReviews, fetchScheduledReview, resolveScheduledReview,
     fetchNotifications, markNotificationsRead, replayApi,
     fetchRiskHistory,
+    fetchGreySwanHistory,
     withRunHistory,
     fetchRiskFactorChanges,
     fetchAllegations,

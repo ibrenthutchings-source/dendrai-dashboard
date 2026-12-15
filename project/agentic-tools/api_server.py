@@ -3683,7 +3683,34 @@ def save_last_loop_state(body: Dict[str, Any] = Body(...), ticker: Optional[str]
     if not db.is_available():
         return {"saved": False, "reason": "database not configured"}
     ok = db.set_app_config(_loop_state_key(ticker), body)
+    _record_grey_swan_probability(ticker, body)
     return {"saved": ok}
+
+
+def _record_grey_swan_probability(ticker: Optional[str], body: Dict[str, Any]) -> None:
+    """Keep each run's grey swan likelihood so the Scenarios screen can show its trend.
+    Best-effort: a problem here must never fail the loop-state save."""
+    try:
+        gs = ((body.get("profile") or {}).get("greySwan")
+              or ((body.get("output") or {}).get("s7") or {}).get("greySwan") or {})
+        pct, as_of, name = gs.get("probability_pct"), gs.get("as_of"), gs.get("name")
+        t = (ticker or (body.get("profile") or {}).get("ticker") or "").strip()
+        if not (t and name and as_of) or not isinstance(pct, (int, float)):
+            return
+        rng = gs.get("probability_range") or [None, None]
+        db.record_grey_swan_probability(t, name, float(pct), rng[0], rng[1],
+                                        gs.get("probability_method"), as_of)
+    except Exception as exc:
+        logger.debug("grey swan probability history skipped: %s", exc)
+
+
+@app.get("/history/grey-swan-probability/{ticker}")
+def history_grey_swan_probability(ticker: str, limit: int = Query(default=8, ge=1, le=30)):
+    """Grey swan 12-month likelihood from each recorded run, newest first — behind the
+    trend on the Scenarios screen."""
+    if not db.is_available():
+        raise HTTPException(status_code=503, detail="Database not configured (DATABASE_URL not set)")
+    return {"ticker": ticker.upper(), "history": db.get_grey_swan_probability_history(ticker, limit)}
 
 
 @app.delete("/loop/last-state", dependencies=[Depends(_require_api_key)])
