@@ -391,7 +391,7 @@ function GsExposureChart({ ts, ragColor }) {
   const slot = plotW / ts.length, bw = Math.min(54, slot * 0.6);
   return (
     <div className="gs-chart">
-      <div className="gs-chart-title">{haveMoney ? "Sales at risk" : "Chance it gets this far"} <span>{haveMoney ? "(cumulative, by that day)" : "(once it starts)"}</span></div>
+      <div className="gs-chart-title">{haveMoney ? "Sales at risk" : "Chance it gets this far"} <span>{haveMoney ? "(cumulative, by that day)" : "(if the event starts; not the 12-month chance)"}</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={haveMoney ? "Sales at risk by day" : "Chance by day"}>
         <line x1={padL} x2={W - padR} y1={padT + plotH} y2={padT + plotH} stroke="var(--line)" strokeWidth="1"/>
         {ts.map((t, i) => {
@@ -624,8 +624,8 @@ function GreySwanCard({ data, ticker }) {
                 <div className="v" style={{color: ragInk[t.rag]}}>{t.score.toFixed(1)}</div>
               </div>
               <div className="scen-m">
-                <div className="l">Chance it gets this far</div>
-                <div className="v">{(t.likelihood * 100).toFixed(0)}%</div>
+                <div className="l">{i === 0 ? "Starting point" : "If it starts, chance it gets this far"}</div>
+                <div className="v">{i === 0 ? "Assumed" : (t.likelihood * 100).toFixed(0) + "%"}</div>
               </div>
               <div className="scen-m" style={{gridColumn: "span 2"}}>
                 <div className="l">What happens</div>
