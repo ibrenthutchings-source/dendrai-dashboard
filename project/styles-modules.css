@@ -3343,7 +3343,7 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 /* Grey Swan: the 12-month chance, shown first and large, with its trend across runs */
 .gs-lik {
   display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
-  padding: 12px 16px; margin-bottom: 14px; border-radius: 10px;
+  padding: 12px 16px; margin: 10px 0 12px; border-radius: 10px;
   background: var(--surface-2); border: 1px solid var(--line);
 }
 .gs-lik-label {

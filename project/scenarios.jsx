@@ -537,7 +537,6 @@ function GreySwanCard({ data, ticker }) {
 
   return (
     <div className="grey-swan">
-      <GsLikelihood data={data} ticker={ticker}/>
       <div className="gs-head">
         <div className="gs-head-l">
           <div className="gs-tag">
@@ -547,6 +546,7 @@ function GreySwanCard({ data, ticker }) {
             <span className="mono" style={{fontSize: 10, color: "var(--ink-3)", marginLeft: 8, letterSpacing: ".05em"}}>{data.kind || "GREY SWAN"}</span>
           </div>
           <div className="gs-name">{data.name}</div>
+          <GsLikelihood data={data} ticker={ticker}/>
           <div className="gs-sub">
             <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
           </div>
