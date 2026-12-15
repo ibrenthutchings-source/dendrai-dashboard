@@ -892,14 +892,28 @@ const _ZB_ZONES = {
 
 function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
   const cfg = _ZB_ZONES[kind];
-  const [hist, setHist] = React.useState(Array.isArray(history) ? history : null);
+  // Trend data: fiscal-year scores recomputed from past 10-Ks (a real multi-year history), falling
+  // back to the scores saved by earlier runs when annual data is not available.
+  const [trend, setTrend] = React.useState(null);   // { pts: [{ v, label, at, defaulted }], basis }
   React.useEffect(() => {
-    if (Array.isArray(history)) { setHist(history); return; }
-    if (!ticker || !(window.MCP && window.MCP.fetchFraudDistressHistory)) return;
+    const fromRuns = rows => ({ pts: (rows || []).map(h => ({ v: h[cfg.peerKey], at: h.run_at, label: _zbDate(h.run_at) })).filter(p => Number.isFinite(p.v)),
+      basis: "Scores saved by earlier runs of this loop." });
+    if (Array.isArray(history)) { setTrend(fromRuns(history)); return; }
+    if (!ticker || !window.MCP) return;
     let live = true;
-    window.MCP.fetchFraudDistressHistory(ticker).then(r => live && setHist(r.history || [])).catch(() => {});
+    const runsFallback = () => window.MCP.fetchFraudDistressHistory
+      ? window.MCP.fetchFraudDistressHistory(ticker).then(r => live && setTrend(fromRuns(r.history))).catch(() => {}) : null;
+    if (window.MCP.fetchScoreHistory) {
+      window.MCP.fetchScoreHistory(ticker).then(r => {
+        if (!live) return;
+        const pts = (r.history || []).map(h => ({ v: h[cfg.peerKey], at: h.period, label: _zbPeriod(h.period), defaulted: kind === "m" ? (h.m_defaulted || 0) : 0 }))
+          .filter(p => Number.isFinite(p.v));
+        if (pts.length >= 2) setTrend({ pts, basis: "Recomputed for each fiscal year from the company's annual (10-K) filings, as currently reported (restated figures replace the originals)." });
+        else runsFallback();
+      }).catch(runsFallback);
+    } else runsFallback();
     return () => { live = false; };
-  }, [ticker, history]);
+  }, [ticker, history, kind]);
 
   if (!Number.isFinite(value)) return null;
   const [cutA, cutB] = cuts;                          // worst|gray boundary, gray|best boundary
@@ -969,13 +983,7 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
     </span>
   );
 
-  // History strip
-  const pts = (hist || []).map(h => ({ v: h[cfg.peerKey], at: h.run_at })).filter(h => Number.isFinite(h.v));
-  const histZoneNote = pts.length >= 2 && zoneOf(pts[0].v) !== zoneOf(pts[pts.length - 1].v)
-    ? `Moved from ${cfg.names[zoneOf(pts[0].v)]} to ${cfg.names[zoneOf(pts[pts.length - 1].v)]} since ${_zbDate(pts[0].at)}.`
-    : pts.length >= 2 ? `Stayed in ${cfg.names[zoneOf(pts[pts.length - 1].v)]} over these runs.` : null;
-  const yOf = v => (1 - pos(v)) * 100;               // safest at the top
-  const xOf = i => pts.length < 2 ? 50 : 3 + (i / (pts.length - 1)) * 94;
+  const trendPts = trend && trend.pts.length >= 2 ? trend.pts : null;
 
   const small = { fontSize: 10.5, color: "var(--ink-3)" };
   return (
@@ -1064,39 +1072,134 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
         </div>
       )}
 
-      {/* Score over the last runs, against the same zones */}
-      {pts.length >= 2 && (
+      {/* How the score has moved over time, drawn on the same zones */}
+      {trendPts && (
         <div>
-          <div style={{ ...small, marginBottom: 4 }}>Score over the last {pts.length} runs (safer is higher)</div>
-          <div style={{ position: "relative", height: 64, borderRadius: 6, overflow: "hidden", border: "1px solid var(--line)" }}>
-            {[2, 1, 0].map(zi => {
-              const top = zi === 2 ? 0 : zi === 1 ? 100 - p1 : 100 - p0;
-              const h = zi === 2 ? 100 - p1 : zi === 1 ? p1 - p0 : p0;
-              return <div key={zi} style={{ position: "absolute", left: 0, right: 0, top: `${top}%`, height: `${h}%`, background: bg(zi) }}
-                title={cfg.names[zi]}/>;
-            })}
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-              <polyline fill="none" stroke="var(--ink-2)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
-                points={pts.map((p, i) => `${xOf(i)},${clamp(yOf(p.v), 6, 94)}`).join(" ")}/>
-            </svg>
-            {pts.map((p, i) => (
-              <span key={i} title={`${_zbDate(p.at)}: ${fmt(p.v)} (${cfg.names[zoneOf(p.v)]})`}
-                style={{ position: "absolute", left: `${xOf(i)}%`, top: `${clamp(yOf(p.v), 6, 94)}%`, width: i === pts.length - 1 ? 10 : 7, height: i === pts.length - 1 ? 10 : 7,
-                  borderRadius: "50%", transform: "translate(-50%,-50%)", background: i === pts.length - 1 ? "var(--ink)" : "var(--ink-3)", border: "1.5px solid var(--surface)" }}/>
-            ))}
-          </div>
-          <div className="mono" style={{ display: "flex", justifyContent: "space-between", ...small, marginTop: 3 }}>
-            <span>{_zbDate(pts[0].at)}</span><span>{_zbDate(pts[pts.length - 1].at)}</span>
-          </div>
-          {histZoneNote && <div style={{ fontSize: 11.5, color: "var(--ink-2)", marginTop: 2 }}>{histZoneNote}</div>}
+          <div style={{ ...small, marginBottom: 4 }}>{cfg.label} over time ({trendPts.length} {trend.basis.startsWith("Recomputed") ? "fiscal years" : "runs"})</div>
+          <ZoneTrendChart cfg={cfg} pts={trendPts} cuts={cuts} basis={trend.basis}/>
         </div>
       )}
     </div>
   );
 }
+function _zbPeriod(end) {
+  const d = end ? new Date(end + "T00:00:00") : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", year: "2-digit" }).replace(" ", " ’") : (end || "");
+}
 function _zbDate(iso) {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+}
+
+// Time-series chart of one fraud/distress score over fiscal years (or saved runs), drawn on the
+// same three named zones as the bar: safer is up, the zone boundaries are labelled, every point is
+// coloured by the zone it fell in, and a table of the numbers sits underneath.
+function ZoneTrendChart({ cfg, pts, cuts, basis }) {
+  const wrapRef = React.useRef(null);
+  const [w, setW] = React.useState(320);
+  const [hover, setHover] = React.useState(null);
+  React.useEffect(() => {
+    const el = wrapRef.current; if (!el) return;
+    const measure = () => setW(Math.max(240, Math.round(el.getBoundingClientRect().width)));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const [cutA, cutB] = cuts;
+  const zoneOf = v => cfg.higherIsSafer ? (v <= cutA ? 0 : v <= cutB ? 1 : 2) : (v > cutA ? 0 : v > cutB ? 1 : 2);
+  const vals = pts.map(p => p.v);
+  const span = (Math.max(...vals) - Math.min(...vals)) || 1;
+  // The value range always covers the three zones and every point, with a little padding
+  const lo = Math.min(cfg.lo, Math.min(...vals) - span * 0.08), hi = Math.max(cfg.hi, Math.max(...vals) + span * 0.08);
+  const H = 176, mL = 44, mR = 78, mT = 12, mB = 26;
+  const pw = w - mL - mR, ph = H - mT - mB;
+  const yOf = v => mT + (1 - (cfg.higherIsSafer ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo))) * ph;   // safer = up
+  const xOf = i => mL + (pts.length < 2 ? pw / 2 : (i / (pts.length - 1)) * pw);
+  const yA = yOf(cutA), yB = yOf(cutB);
+  // zone bands, top to bottom: best zone, gray zone, worst zone
+  const bands = [
+    { zi: 2, y0: mT, y1: yB }, { zi: 1, y0: yB, y1: yA }, { zi: 0, y0: yA, y1: mT + ph },
+  ];
+  const col = zi => `var(--${cfg.tones[zi]})`, ink = zi => `var(--${cfg.tones[zi]}-ink)`;
+  const fmt = v => v.toFixed(2);
+  const first = pts[0], last = pts[pts.length - 1];
+  const delta = last.v - first.v;
+  const improved = cfg.higherIsSafer ? delta > 0 : delta < 0;
+  const flat = Math.abs(delta) < 0.05;
+  const zFirst = zoneOf(first.v), zLast = zoneOf(last.v);
+  const best = pts.reduce((a, b) => ((cfg.higherIsSafer ? b.v > a.v : b.v < a.v) ? b : a));
+  const worst = pts.reduce((a, b) => ((cfg.higherIsSafer ? b.v < a.v : b.v > a.v) ? b : a));
+  const moves = [];
+  pts.forEach((p, i) => { if (i && zoneOf(p.v) !== zoneOf(pts[i - 1].v)) moves.push(`${p.label}: ${cfg.names[zoneOf(pts[i - 1].v)]} → ${cfg.names[zoneOf(p.v)]}`); });
+  const defaulted = pts.filter(p => p.defaulted > 0).length;
+  const xTickEvery = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(pw / 56))));
+  const small = { fontSize: 10.5, color: "var(--ink-3)" };
+
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.45, marginBottom: 6 }}>
+        {flat ? "Little changed" : improved ? "Improved" : "Worsened"} by {fmt(Math.abs(delta))} since {first.label}
+        {zFirst !== zLast ? `, moving from ${cfg.names[zFirst]} to ${cfg.names[zLast]}` : `, staying in ${cfg.names[zLast]}`}.
+        {" "}Best {best.label} ({fmt(best.v)}); weakest {worst.label} ({fmt(worst.v)}).
+      </div>
+      <div ref={wrapRef} style={{ width: "100%" }}>
+        <svg width={w} height={H} role="img" aria-label={`${cfg.label} over ${pts.length} periods, from ${fmt(first.v)} to ${fmt(last.v)}`} style={{ display: "block", overflow: "visible" }}>
+          {bands.map(b => (
+            <g key={b.zi}>
+              <rect x={mL} y={b.y0} width={pw} height={Math.max(0, b.y1 - b.y0)} fill={`color-mix(in oklch, ${col(b.zi)} 18%, transparent)`}/>
+              {b.y1 - b.y0 > 11 && (
+                <text x={mL + pw + 6} y={(b.y0 + b.y1) / 2} dominantBaseline="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fontWeight="600" letterSpacing=".05em" fill={ink(b.zi)}>
+                  {cfg.names[b.zi].toUpperCase()}
+                </text>
+              )}
+            </g>
+          ))}
+          {[[cutA, yA], [cutB, yB]].map(([v, y], i) => (
+            <g key={i}>
+              <line x1={mL} x2={mL + pw} y1={y} y2={y} stroke="var(--ink-3)" strokeWidth="1" strokeDasharray="3 3" opacity="0.7"/>
+              <text x={mL - 6} y={y} textAnchor="end" dominantBaseline="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-2)">{fmt(v)}</text>
+            </g>
+          ))}
+          <text x={4} y={mT + 4} fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">safer</text>
+          <text x={4} y={mT + ph} fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">worse</text>
+          <polyline fill="none" stroke="var(--ink-2)" strokeWidth="1.75" strokeLinejoin="round" points={pts.map((p, i) => `${xOf(i)},${yOf(p.v)}`).join(" ")}/>
+          {pts.map((p, i) => {
+            const isLast = i === pts.length - 1, zi = zoneOf(p.v), on = hover === i;
+            return (
+              <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ cursor: "default" }}>
+                <title>{`${p.label}: ${fmt(p.v)} (${cfg.names[zi]})${p.defaulted > 0 ? ` · ${p.defaulted} input(s) unavailable, neutral values used` : ""}`}</title>
+                <circle cx={xOf(i)} cy={yOf(p.v)} r={14} fill="transparent"/>
+                <circle cx={xOf(i)} cy={yOf(p.v)} r={isLast || on ? 6 : 4.5} fill={p.defaulted > 0 ? "var(--surface)" : col(zi)} stroke={p.defaulted > 0 ? col(zi) : "var(--surface)"} strokeWidth="2"/>
+                {(isLast || on) && (
+                  <text x={xOf(i)} y={yOf(p.v) + (yOf(p.v) > mT + 18 ? -11 : 16)} textAnchor={isLast && !on ? "end" : "middle"} fontFamily="Geist Mono, monospace" fontSize="10.5" fontWeight="600" fill="var(--ink)">{fmt(p.v)}</text>
+                )}
+              </g>
+            );
+          })}
+          {pts.map((p, i) => ((i % xTickEvery === 0 && (pts.length - 1 - i === 0 || pts.length - 1 - i >= xTickEvery)) || i === pts.length - 1) && (
+            <text key={i} x={xOf(i)} y={H - 8} textAnchor="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">{p.label}</text>
+          ))}
+        </svg>
+      </div>
+      {moves.length > 0 && <div style={{ ...small, marginTop: 4 }}>Zone changes: {moves.join(" · ")}</div>}
+      {defaulted > 0 && <div style={{ ...small, marginTop: 2 }}>Hollow points: some inputs were not in that year's filing, so neutral values were used.</div>}
+      <details style={{ marginTop: 6 }}>
+        <summary style={{ ...small, cursor: "pointer" }}>View the numbers</summary>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 4 }}>
+          <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th style={{ fontWeight: 500, padding: "2px 4px" }}>Period</th><th style={{ fontWeight: 500, padding: "2px 4px", textAlign: "right" }}>{cfg.label}</th><th style={{ fontWeight: 500, padding: "2px 4px" }}>Zone</th></tr></thead>
+          <tbody>{[...pts].reverse().map((p, i) => (
+            <tr key={i} style={{ borderTop: "1px solid var(--line)" }}>
+              <td style={{ padding: "2px 4px" }}>{p.label}</td>
+              <td className="mono" style={{ padding: "2px 4px", textAlign: "right" }}>{fmt(p.v)}</td>
+              <td style={{ padding: "2px 4px", color: ink(zoneOf(p.v)) }}>{cfg.names[zoneOf(p.v)]}</td>
+            </tr>))}</tbody>
+        </table>
+      </details>
+      <div style={{ ...small, marginTop: 4 }}>{basis}</div>
+    </div>
+  );
 }
 
 // Beneish M-Score: higher = more likely earnings are being manipulated. peers: [{ ticker, m_score }]

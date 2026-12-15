@@ -96,7 +96,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 import uvicorn
 
-from predictive_analytics_tool import run_full_analysis
+from predictive_analytics_tool import run_full_analysis, build_company_xbrl, compute_score_history
 from edgar_tool import (
     get_company_info,
     fetch_xbrl_facts,
@@ -2641,6 +2641,33 @@ def edgar_peers(req: TickerRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+
+# Past-year Altman Z'' / Beneish M for the subject company, recomputed from its 10-Ks. Annual
+# filings change at most once a year, so a long TTL only bounds memory and repeat EDGAR fetches.
+_SCORE_HISTORY_CACHE: Dict[tuple, tuple] = {}
+_SCORE_HISTORY_TTL = 6 * 3600
+
+
+@app.get("/edgar/score-history/{ticker}")
+def edgar_score_history(ticker: str, years: int = Query(default=8, ge=2, le=12)):
+    """Fiscal-year Z'' and M scores for a ticker (oldest first), for the trend charts on the
+    Fraud & Distress panel. Works for any filer with XBRL data (and private companies with uploaded financials)."""
+    key = (ticker.upper(), years)
+    hit = _SCORE_HISTORY_CACHE.get(key)
+    if hit and time.time() - hit[0] < _SCORE_HISTORY_TTL:
+        return hit[1]
+    try:
+        xbrl, meta = build_company_xbrl(ticker)
+        history = compute_score_history(xbrl, max_years=years)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not build score history: {e}")
+    res = {"ticker": ticker.upper(), "company_name": meta.get("company_name"), "basis": "annual (10-K) filings, as currently reported", "history": history}
+    if history:
+        _SCORE_HISTORY_CACHE[key] = (time.time(), res)
+    return res
 
 
 # A saved peer set below this count of usable, enriched peers is treated as

@@ -797,6 +797,42 @@ def compute_altman_zscore(ratios: dict) -> dict:
     }
 
 
+def compute_score_history(xbrl: dict, max_years: int = 8) -> list:
+    """Altman Z'' and Beneish M for each past fiscal year (oldest first), recomputed from the
+    annual filings with the SAME ratio and scoring code the live run uses, as of each year end.
+
+    For a year ending `end`, only data points with end <= `end` are visible, so
+    compute_financial_ratios sees that year as "latest" and the year before as "previous".
+    A year is only scored when both Revenue and Total Assets have a point for exactly that
+    year end, so a year never mixes two periods. Figures are as currently reported (a later
+    restatement replaces the original). The first year has no prior year, so it has a Z'' but no M.
+    """
+    def _ends(metric):
+        return {p["end"] for p in _annual_pts(xbrl.get(metric, {})) if p.get("end")}
+    ends = sorted(_ends("TotalAssets") & _ends("Revenue"))[-max_years:]
+    out = []
+    for end in ends:
+        seen = {k: ({**v, "data_points": [p for p in v.get("data_points", []) if (p.get("end") or "") <= end]}
+                    if isinstance(v, dict) else v)
+                for k, v in xbrl.items()}
+        try:
+            ratios = compute_financial_ratios(seen)
+            z = compute_altman_zscore(ratios)
+            m = compute_beneish_mscore(ratios)
+        except Exception:
+            continue
+        zs, ms = z.get("z_score"), m.get("m_score")
+        if zs is None and ms is None:
+            continue
+        out.append({
+            "period": end,
+            "z_score": zs,
+            "m_score": ms,
+            "m_defaulted": len(m.get("defaulted") or []) if ms is not None else None,
+        })
+    return out
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SECTION 2b — FINANCIAL RISK PIPELINE (Multi-Domain Continuous Risk Pipeline)
 # ══════════════════════════════════════════════════════════════════════════════
