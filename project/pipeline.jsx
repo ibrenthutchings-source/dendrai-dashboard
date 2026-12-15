@@ -855,7 +855,7 @@ function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], 
         return (
           <div className="stage-detail">
             <h5>Earnings Manipulation Risk — is revenue recognition or accruals quality deteriorating? (pairs with Z''-Score below)</h5>
-            <MSG m={ms.m} peers={gaugePeers}/>
+            <MSG m={ms.m} peers={gaugePeers} ticker={ticker}/>
             <div style={{display:"flex", flexDirection:"column", gap:4, marginTop:8, fontSize:11, color:"var(--ink-2)"}}>
               <div style={{display:"flex", gap:10}}>
                 <span className="mono" style={{color:"var(--ink-4)"}}>{ticker || "M"} = {ms.m?.toFixed(2)}</span>
@@ -956,7 +956,7 @@ function FraudDistressPanel({ forecasts, peerData = null, peerCompareList = [], 
         return (
           <div className="stage-detail">
             <h5>Solvency Risk — is the balance sheet strong enough to avoid distress? (pairs with M-Score above)</h5>
-            <ZSG z={zs.z} peers={gaugePeers}/>
+            <ZSG z={zs.z} peers={gaugePeers} ticker={ticker}/>
             <div style={{display:"flex", flexDirection:"column", gap:4, marginTop:8, fontSize:11, color:"var(--ink-2)"}}>
               <div style={{display:"flex", gap:10}}>
                 <span className="mono" style={{color:"var(--ink-4)"}}>{ticker || "Z″"} = {zs.z?.toFixed(2)}</span>

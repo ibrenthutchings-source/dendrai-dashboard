@@ -874,281 +874,232 @@ function MultiSeriesForecastChart({ series, unit = "$M", decimals }) {
   );
 }
 
-// ---------- M-Score gauge ----------
-// peers: [{ ticker, m_score }] — peer benchmarking data from /edgar/peers.
-// Peers plot as muted tick marks on the same scale as the subject company,
-// with a rank + median summary and a sorted chip list below.
-function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = [] }) {
-  // Scale: -4 (left/green) → 0 (right/red). Visual mapping: clamp.
-  const min = -4, max = 0;
-  const band = m > redThreshold ? "RED" : m > amberThreshold ? "AMBER" : "GREEN";
-  const bandColor = band === "RED" ? "var(--red)" : band === "AMBER" ? "var(--amber)" : "var(--green)";
-  const bandInk   = band === "RED" ? "var(--red-ink)" : band === "AMBER" ? "var(--amber-ink)" : "var(--green-ink)";
+// ---------- Fraud & distress score zone bar (Beneish M and Altman Z'') ----------
+// One shared component so both scores read identically: a straight scale with the three zones
+// written on it (safer is always to the RIGHT), the company as one labelled marker, peers as dots on
+// their own lane (with the peer median and middle half), a plain-English readout, a ranked peer list
+// and, when run history is available, the score over the last runs against the same zones.
+const _ZB_ZONES = {
+  z: {
+    label: "Altman Z″", lo: -1, hi: 6, higherIsSafer: true, peerKey: "z_score",
+    names: ["Distress", "Gray zone", "Safe"], short: ["Distress", "Gray", "Safe"], tones: ["red", "amber", "green"],
+  },
+  m: {
+    label: "Beneish M", lo: -4.5, hi: -0.5, higherIsSafer: false, peerKey: "m_score",
+    names: ["Elevated", "Gray zone", "Normal"], short: ["Elevated", "Gray", "Normal"], tones: ["red", "amber", "green"],
+  },
+};
 
-  const peerScores = (peers || [])
-    .filter(p => p.m_score != null && Number.isFinite(p.m_score))
-    .map(p => ({ ticker: p.ticker || p.name || p.company_name || "?", m: p.m_score }));
+function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
+  const cfg = _ZB_ZONES[kind];
+  const [hist, setHist] = React.useState(Array.isArray(history) ? history : null);
+  React.useEffect(() => {
+    if (Array.isArray(history)) { setHist(history); return; }
+    if (!ticker || !(window.MCP && window.MCP.fetchFraudDistressHistory)) return;
+    let live = true;
+    window.MCP.fetchFraudDistressHistory(ticker).then(r => live && setHist(r.history || [])).catch(() => {});
+    return () => { live = false; };
+  }, [ticker, history]);
 
-  let peerStats = null;
-  if (peerScores.length > 0) {
-    const sorted = [...peerScores].sort((a, b) => a.m - b.m); // most negative (safest) first
-    const combined = [...sorted.map(p => p.m), m].sort((a, b) => a - b);
-    const rank = combined.indexOf(m) + 1; // 1 = safest of the group
-    const mid = Math.floor(sorted.length / 2);
-    const median = sorted.length % 2 === 1
-      ? sorted[mid].m
-      : (sorted[mid - 1].m + sorted[mid].m) / 2;
-    // Peer average with significant outliers removed (Tukey fences: anything more
-    // than 1.5 x the interquartile range outside the middle half of peers).
-    // Needs 4+ peers to tell an outlier from normal spread; fewer = plain average.
-    const quant = (arr, q) => {
-      const pos = (arr.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
-      return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
-    };
-    let kept = sorted;
-    if (sorted.length >= 4) {
-      const vals = sorted.map(p => p.m);
-      const q1 = quant(vals, 0.25), q3 = quant(vals, 0.75), iqr = q3 - q1;
-      kept = sorted.filter(p => p.m >= q1 - 1.5 * iqr && p.m <= q3 + 1.5 * iqr);
-      if (kept.length === 0) kept = sorted;
-    }
-    const average = kept.reduce((s, p) => s + p.m, 0) / kept.length;
-    const outliers = sorted.filter(p => !kept.includes(p)).map(p => p.ticker);
-    // Rank and median use every peer; only the DISPLAYED set is trimmed to 5:
-    // the lowest and highest M-scores, plus the 3 remaining peers closest to
-    // this company, so the reader sees the range and the nearest comparisons.
-    const MAX_SHOWN = 5;
-    let shown = sorted;
-    if (sorted.length > MAX_SHOWN) {
-      const picked = new Set([0, sorted.length - 1]);
-      sorted.map((p, i) => ({ i, d: Math.abs(p.m - m) }))
-        .filter(x => !picked.has(x.i))
-        .sort((a, b) => a.d - b.d || a.i - b.i)
-        .slice(0, MAX_SHOWN - picked.size)
-        .forEach(x => picked.add(x.i));
-      shown = sorted.filter((_, i) => picked.has(i));
-    }
-    peerStats = { sorted: shown, rank, total: combined.length, median, shownCount: shown.length, average, outliers };
+  if (!Number.isFinite(value)) return null;
+  const [cutA, cutB] = cuts;                          // worst|gray boundary, gray|best boundary
+  const rawPos = v => cfg.higherIsSafer ? (v - cfg.lo) / (cfg.hi - cfg.lo) : (cfg.hi - v) / (cfg.hi - cfg.lo);
+  const pos = v => clamp(rawPos(v), 0, 1);           // 0 = worst end, 1 = safest end
+  const zoneOf = v => cfg.higherIsSafer ? (v <= cutA ? 0 : v <= cutB ? 1 : 2) : (v > cutA ? 0 : v > cutB ? 1 : 2);
+  const tone = i => cfg.tones[i];
+  const bg = i => `color-mix(in oklch, var(--${tone(i)}) 24%, transparent)`;
+  const ink = i => `var(--${tone(i)}-ink)`;
+  const p0 = pos(cutA) * 100, p1 = pos(cutB) * 100;
+  const segW = [p0, p1 - p0, 100 - p1];
+  const fmt = v => v.toFixed(2);
+  const company = ticker || "This company";
+
+  const zone = zoneOf(value);
+  const peerList = (peers || []).filter(p => Number.isFinite(p[cfg.peerKey]))
+    .map(p => ({ t: p.ticker || p.name || p.company_name || "?", v: p[cfg.peerKey] }));
+  const saferFirst = (a, b) => cfg.higherIsSafer ? b.v - a.v : a.v - b.v;
+
+  // Plain-English cushion: how far inside the zone, or how far from the neighbouring zones, in score points
+  const away = Math.abs;
+  const dA = away(value - cutA), dB = away(value - cutB);
+  const cushion = zone === 1
+    ? `${fmt(dA)} from ${cfg.names[0]} and ${fmt(dB)} from ${cfg.names[2]}`
+    : zone === 2 ? `${fmt(dB)} past the edge of the ${cfg.names[2]} zone`
+    : `${fmt(dA)} past the edge of the ${cfg.names[0]} zone`;
+
+  let peerLine = null, peerStats = null;
+  if (peerList.length) {
+    const vs = peerList.map(p => p.v).sort((a, b) => a - b);
+    const q = f => { const x = (vs.length - 1) * f, lo = Math.floor(x), hi = Math.ceil(x); return vs[lo] + (vs[hi] - vs[lo]) * (x - lo); };
+    const median = q(0.5), q1 = q(0.25), q3 = q(0.75);
+    const saferThan = peerList.filter(p => (cfg.higherIsSafer ? p.v < value : p.v > value)).length;
+    peerStats = { median, q1, q3, saferThan, n: peerList.length };
+    peerLine = `${saferThan === 0 ? "Not safer than any" : `Safer than ${saferThan} of ${peerList.length}`} peer${peerList.length !== 1 ? "s" : ""}. Typical peer (median) ${fmt(median)}, ${cfg.names[zoneOf(median)].toLowerCase()}.`;
   }
 
-  // Semicircular gauge geometry — angles in the standard math convention
-  // (0° = 3 o'clock, increasing counter-clockwise), matching Recharts' Pie
-  // startAngle=180/endAngle=0 sweep over the top of the arc.
-  const angleOf = v => 180 - clamp((v - min) / (max - min), 0, 1) * 180;
-  const toXY = (angleDeg, r, cx, cy) => {
-    const rad = (angleDeg * Math.PI) / 180;
-    return { x: cx + r * Math.cos(rad), y: cy - r * Math.sin(rad) };
-  };
+  const offLeft = rawPos(value) < 0, offRight = rawPos(value) > 1;
+  const vp = pos(value) * 100;
+  const shift = vp < 14 ? 0 : vp > 86 ? 100 : 50;
 
-  const W = 280, H = 160;
-  const cx = W / 2, cy = H - 16;
-  const rOuter = 108, rInner = 80;
-  const needleLen = rInner - 6;
-  const tickInner = rOuter + 3, tickOuter = rOuter + 11;
-  const labelR = rOuter + 14;
+  // Ranked list (safest first). More than 12 rows: best, worst, this company and its nearest neighbours.
+  const rows = [...peerList, { t: company, v: value, self: true }].sort(saferFirst);
+  let shown = rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  if (shown.length > 12) {
+    const me = shown.findIndex(r => r.self);
+    const keep = new Set([0, 1, shown.length - 2, shown.length - 1, me, me - 2, me - 1, me + 1, me + 2].filter(i => i >= 0 && i < shown.length));
+    shown = shown.filter((_, i) => keep.has(i));
+  }
 
-  const bandData = [
-    { name: "NORMAL",   value: amberThreshold - min,          color: "var(--green)" },
-    { name: "GRAY ZONE", value: redThreshold - amberThreshold, color: "var(--amber)" },
-    { name: "ELEVATED", value: max - redThreshold,            color: "var(--red)" },
-  ];
+  const dot = (v, self) => (
+    <span style={{ position: "absolute", left: `${pos(v) * 100}%`, top: "50%", width: self ? 11 : 8, height: self ? 11 : 8, borderRadius: "50%",
+      transform: "translate(-50%,-50%)", background: self ? "var(--ink)" : "var(--ink-3)", opacity: self ? 1 : 0.8,
+      border: "1.5px solid var(--surface)" }}/>
+  );
+  const strip = (v, self) => (
+    <span style={{ position: "relative", display: "flex", height: 10, borderRadius: 3, overflow: "visible" }}>
+      {segW.map((w, i) => <span key={i} style={{ width: `${w}%`, background: bg(i), borderRadius: i === 0 ? "3px 0 0 3px" : i === 2 ? "0 3px 3px 0" : 0 }}/>)}
+      {dot(v, self)}
+    </span>
+  );
 
-  const needleTip = toXY(angleOf(m), needleLen, cx, cy);
+  // History strip
+  const pts = (hist || []).map(h => ({ v: h[cfg.peerKey], at: h.run_at })).filter(h => Number.isFinite(h.v));
+  const histZoneNote = pts.length >= 2 && zoneOf(pts[0].v) !== zoneOf(pts[pts.length - 1].v)
+    ? `Moved from ${cfg.names[zoneOf(pts[0].v)]} to ${cfg.names[zoneOf(pts[pts.length - 1].v)]} since ${_zbDate(pts[0].at)}.`
+    : pts.length >= 2 ? `Stayed in ${cfg.names[zoneOf(pts[pts.length - 1].v)]} over these runs.` : null;
+  const yOf = v => (1 - pos(v)) * 100;               // safest at the top
+  const xOf = i => pts.length < 2 ? 50 : 3 + (i / (pts.length - 1)) * 94;
 
+  const small = { fontSize: 10.5, color: "var(--ink-3)" };
   return (
-    <div>
-      <div style={{position:"relative", width: "100%", maxWidth: W, margin: "0 auto"}}>
-        <PieChart width={W} height={H}>
-          <Pie
-            data={bandData}
-            dataKey="value"
-            cx={cx} cy={cy}
-            startAngle={180} endAngle={0}
-            innerRadius={rInner} outerRadius={rOuter}
-            stroke="none"
-            isAnimationActive={false}
-          >
-            {bandData.map((d, i) => <Cell key={i} fill={d.color} fillOpacity={0.30}/>)}
-          </Pie>
-        </PieChart>
-        <svg width={W} height={H} style={{position:"absolute", top:0, left:0, pointerEvents:"none"}}>
-          {/* Peer tick marks — same scale, muted, hoverable */}
-          {peerStats && peerStats.sorted.map((p, i) => {
-            const a = angleOf(p.m);
-            const p1 = toXY(a, tickInner, cx, cy);
-            const p2 = toXY(a, tickOuter, cx, cy);
-            // Superscript footnote number beside the tick — matches the
-            // numbered chip in the list below the gauge.
-            const pn = toXY(a, tickOuter + 5, cx, cy);
-            return (
-              <g key={i}>
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
-                  stroke="var(--ink-3)" strokeWidth="2.5" strokeLinecap="round" opacity="0.65">
-                  <title>{`${p.ticker}: ${p.m.toFixed(2)}`}</title>
-                </line>
-                <text x={pn.x} y={pn.y} textAnchor="middle" dominantBaseline="middle" fontSize="7"
-                  fontFamily="Geist Mono, monospace" fontWeight="600" fill="var(--ink-2)">{i + 1}</text>
-              </g>
-            );
-          })}
-          {/* Needle — className (not a static line) so it sweeps to its new
-              position via CSS transition on x2/y2 rather than snapping,
-              whenever the score changes (e.g. a fresh run moves it). */}
-          <line className="gauge-needle" x1={cx} y1={cy} x2={needleTip.x} y2={needleTip.y}
-            stroke="var(--ink)" strokeWidth="3" strokeLinecap="round"/>
-          <circle cx={cx} cy={cy} r="5.5" fill="var(--ink)"/>
-          {/* Threshold labels along the arc */}
-          {[min, amberThreshold, redThreshold, max].map((v, i) => {
-            const p = toXY(angleOf(v), labelR, cx, cy);
-            return (
-              <text key={i} x={p.x} y={p.y} textAnchor="middle" fontSize="9"
-                fontFamily="Geist Mono, monospace" fill="var(--ink-3)">
-                {v.toFixed(2)}
-              </text>
-            );
-          })}
-        </svg>
+    <div className="zb" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {/* Readout */}
+      <div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+          <span className="mono" style={{ fontSize: 24, fontWeight: 500, letterSpacing: "-0.02em" }}>{fmt(value)}</span>
+          <span className="rag-chip" style={{ background: bg(zone), color: ink(zone) }}>{cfg.names[zone]}</span>
+        </div>
+        <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 2, lineHeight: 1.45 }}>
+          {cushion.charAt(0).toUpperCase() + cushion.slice(1)}.{peerLine ? ` ${peerLine}` : ""}
+        </div>
       </div>
-      <div style={{display:"flex", alignItems:"baseline", gap: 8, marginTop: -4, flexWrap:"wrap", justifyContent:"center"}}>
-        <span className="mono" style={{fontSize: 22, fontWeight: 500, letterSpacing: "-0.02em"}}>{m.toFixed(2)}</span>
-        <span className="rag-chip" style={{background: `color-mix(in oklch, ${bandColor} 14%, transparent)`, color: bandInk}}>{band}</span>
-        {peerStats && (
-          <span style={{fontSize: 10.5, color: "var(--ink-3)"}}>
-            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""}{peerStats.shownCount < peerStats.total - 1 ? ` (showing ${peerStats.shownCount}: lowest, highest and 3 closest)` : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)} · peer average {peerStats.average.toFixed(2)}{peerStats.outliers.length > 0 ? ` (excl. outlier${peerStats.outliers.length > 1 ? "s" : ""}: ${peerStats.outliers.join(", ")})` : ""}
-          </span>
-        )}
-      </div>
-      {peerStats && (
-        <div style={{display:"flex", flexWrap:"wrap", gap:4, marginTop:8}}>
-          {peerStats.sorted.map((p, i) => (
-            <span key={i} className="mono" style={{fontSize:9.5, padding:"2px 6px", borderRadius:4,
-              background:"var(--surface-2,var(--surface))", border:"1px solid var(--line)", color:"var(--ink-2)"}}>
-              {p.ticker}<sup style={{fontWeight:600, marginLeft:1}}>{i + 1}</sup> {p.m.toFixed(2)}
+
+      {/* Zone bar with the company marker above it */}
+      <div>
+        <div style={{ position: "relative", height: 26 }}>
+          <div style={{ position: "absolute", left: `${vp}%`, bottom: 0, transform: `translateX(-${shift}%)`, textAlign: shift === 0 ? "left" : shift === 100 ? "right" : "center", whiteSpace: "nowrap" }}>
+            <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, padding: "2px 7px", borderRadius: 999, background: "var(--ink)", color: "var(--surface)" }}
+              title={offLeft || offRight ? "Off the end of this scale" : undefined}>
+              {offLeft ? "◂ " : ""}{company} {fmt(value)}{offRight ? " ▸" : ""}
             </span>
+          </div>
+          <span style={{ position: "absolute", left: `${vp}%`, bottom: -3, width: 0, height: 0, transform: "translateX(-50%)",
+            borderLeft: "5px solid transparent", borderRight: "5px solid transparent", borderTop: "6px solid var(--ink)" }}/>
+        </div>
+        <div style={{ display: "flex", height: 26, borderRadius: 6, overflow: "hidden", border: "1px solid var(--line)" }}>
+          {segW.map((w, i) => (
+            <div key={i} style={{ width: `${w}%`, background: bg(i), color: ink(i), display: "flex", alignItems: "center", justifyContent: "center",
+              fontFamily: "Geist Mono, monospace", fontSize: 10, fontWeight: 600, letterSpacing: ".05em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden" }}>
+              {w < 16 ? cfg.short[i] : cfg.names[i]}
+            </div>
           ))}
+        </div>
+        <div style={{ position: "relative", height: 16, marginTop: 3, ...small }} className="mono">
+          <span style={{ position: "absolute", left: 0 }}>← worse</span>
+          <span style={{ position: "absolute", left: `${p0}%`, transform: "translateX(-50%)", color: "var(--ink-2)" }}>{fmt(cutA)}</span>
+          <span style={{ position: "absolute", left: `${p1}%`, transform: "translateX(-50%)", color: "var(--ink-2)" }}>{fmt(cutB)}</span>
+          <span style={{ position: "absolute", right: 0 }}>better →</span>
+        </div>
+      </div>
+
+      {/* Peer lane */}
+      {peerStats && (
+        <div>
+          <div style={{ ...small, marginBottom: 4 }}>
+            Peers ({peerStats.n}): each dot is a peer, the shaded bar is the middle half, the line is the median.
+          </div>
+          <div style={{ position: "relative", height: 18 }}>
+            <span style={{ position: "absolute", top: 5, height: 8, borderRadius: 4, background: "var(--surface-3, var(--line))",
+              left: `${Math.min(pos(peerStats.q1), pos(peerStats.q3)) * 100}%`, width: `${Math.abs(pos(peerStats.q3) - pos(peerStats.q1)) * 100}%` }}/>
+            <span style={{ position: "absolute", top: 1, height: 16, width: 2, background: "var(--ink-2)", left: `${pos(peerStats.median) * 100}%`, transform: "translateX(-50%)" }}
+              title={`Peer median ${fmt(peerStats.median)}`}/>
+            {peerList.map((p, i) => (
+              <span key={i} title={`${p.t}: ${fmt(p.v)} (${cfg.names[zoneOf(p.v)]})`}
+                style={{ position: "absolute", left: `${pos(p.v) * 100}%`, top: "50%", width: 9, height: 9, borderRadius: "50%", transform: "translate(-50%,-50%)",
+                  background: "var(--ink-3)", opacity: 0.8, border: "1.5px solid var(--surface)" }}/>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Ranked peer list */}
+      {peerStats && (
+        <div>
+          <div style={{ ...small, marginBottom: 4 }}>Every company, safest first</div>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {shown.map((r, i) => {
+              const z = zoneOf(r.v), gap = i > 0 && r.rank - shown[i - 1].rank > 1;
+              return (
+                <React.Fragment key={r.t + r.rank}>
+                  {gap && <div className="mono" style={{ ...small, textAlign: "center", lineHeight: "10px" }}>···</div>}
+                  <div style={{ display: "grid", gridTemplateColumns: "22px 64px minmax(0,1fr) 46px 62px", gap: 8, alignItems: "center", padding: "3px 6px",
+                    borderRadius: 4, background: r.self ? "var(--surface-2)" : "none", fontWeight: r.self ? 600 : 400, fontSize: 11.5, color: r.self ? "var(--ink)" : "var(--ink-2)" }}>
+                    <span className="mono" style={small}>{r.rank}</span>
+                    <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.t}>{r.t}</span>
+                    {strip(r.v, r.self)}
+                    <span className="mono" style={{ textAlign: "right" }}>{fmt(r.v)}</span>
+                    <span style={{ fontSize: 10.5, color: ink(z) }}>{cfg.short[z]}</span>
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Score over the last runs, against the same zones */}
+      {pts.length >= 2 && (
+        <div>
+          <div style={{ ...small, marginBottom: 4 }}>Score over the last {pts.length} runs (safer is higher)</div>
+          <div style={{ position: "relative", height: 64, borderRadius: 6, overflow: "hidden", border: "1px solid var(--line)" }}>
+            {[2, 1, 0].map(zi => {
+              const top = zi === 2 ? 0 : zi === 1 ? 100 - p1 : 100 - p0;
+              const h = zi === 2 ? 100 - p1 : zi === 1 ? p1 - p0 : p0;
+              return <div key={zi} style={{ position: "absolute", left: 0, right: 0, top: `${top}%`, height: `${h}%`, background: bg(zi) }}
+                title={cfg.names[zi]}/>;
+            })}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+              <polyline fill="none" stroke="var(--ink-2)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
+                points={pts.map((p, i) => `${xOf(i)},${clamp(yOf(p.v), 6, 94)}`).join(" ")}/>
+            </svg>
+            {pts.map((p, i) => (
+              <span key={i} title={`${_zbDate(p.at)}: ${fmt(p.v)} (${cfg.names[zoneOf(p.v)]})`}
+                style={{ position: "absolute", left: `${xOf(i)}%`, top: `${clamp(yOf(p.v), 6, 94)}%`, width: i === pts.length - 1 ? 10 : 7, height: i === pts.length - 1 ? 10 : 7,
+                  borderRadius: "50%", transform: "translate(-50%,-50%)", background: i === pts.length - 1 ? "var(--ink)" : "var(--ink-3)", border: "1.5px solid var(--surface)" }}/>
+            ))}
+          </div>
+          <div className="mono" style={{ display: "flex", justifyContent: "space-between", ...small, marginTop: 3 }}>
+            <span>{_zbDate(pts[0].at)}</span><span>{_zbDate(pts[pts.length - 1].at)}</span>
+          </div>
+          {histZoneNote && <div style={{ fontSize: 11.5, color: "var(--ink-2)", marginTop: 2 }}>{histZoneNote}</div>}
         </div>
       )}
     </div>
   );
 }
+function _zbDate(iso) {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+}
 
-// ---------- Altman Z''-Score gauge ----------
-// peers: [{ ticker, z_score }] — peer benchmarking data from /edgar/peers.
-// Same visual pattern as MScoreGauge, but polarity is inverted: for Z'',
-// LOWER is worse (distress), so the gauge's numeric scale runs from a
-// high, safe value (min, left/green) down to a low, distressed value
-// (max, right/red) — min > max on purpose, reusing angleOf() unchanged.
-function ZScoreGauge({ z, distressThreshold = 1.1, greyThreshold = 2.6, peers = [] }) {
-  const min = 8, max = -3;
-  const band = z <= distressThreshold ? "DISTRESS" : z <= greyThreshold ? "GRAY ZONE" : "SAFE";
-  const bandColor = band === "DISTRESS" ? "var(--red)" : band === "GRAY ZONE" ? "var(--amber)" : "var(--green)";
-  const bandInk   = band === "DISTRESS" ? "var(--red-ink)" : band === "GRAY ZONE" ? "var(--amber-ink)" : "var(--green-ink)";
+// Beneish M-Score: higher = more likely earnings are being manipulated. peers: [{ ticker, m_score }]
+function MScoreGauge({ m, redThreshold = -1.78, amberThreshold = -2.22, peers = [], ticker, history }) {
+  return <ScoreZoneBar kind="m" value={m} peers={peers} ticker={ticker} history={history} cuts={[redThreshold, amberThreshold]}/>;
+}
 
-  const peerScores = (peers || [])
-    .filter(p => p.z_score != null && Number.isFinite(p.z_score))
-    .map(p => ({ ticker: p.ticker || p.name || p.company_name || "?", z: p.z_score }));
-
-  let peerStats = null;
-  if (peerScores.length > 0) {
-    const sorted = [...peerScores].sort((a, b) => b.z - a.z); // highest (safest) first
-    const combined = [...sorted.map(p => p.z), z].sort((a, b) => b - a);
-    const rank = combined.indexOf(z) + 1; // 1 = safest of the group
-    const mid = Math.floor(sorted.length / 2);
-    const median = sorted.length % 2 === 1
-      ? sorted[mid].z
-      : (sorted[mid - 1].z + sorted[mid].z) / 2;
-    peerStats = { sorted, rank, total: combined.length, median };
-  }
-
-  const angleOf = v => 180 - clamp((v - min) / (max - min), 0, 1) * 180;
-  const toXY = (angleDeg, r, cx, cy) => {
-    const rad = (angleDeg * Math.PI) / 180;
-    return { x: cx + r * Math.cos(rad), y: cy - r * Math.sin(rad) };
-  };
-
-  const W = 280, H = 160;
-  const cx = W / 2, cy = H - 16;
-  const rOuter = 108, rInner = 80;
-  const needleLen = rInner - 6;
-  const tickInner = rOuter + 3, tickOuter = rOuter + 11;
-  const labelR = rOuter + 14;
-
-  const bandData = [
-    { name: "SAFE",     value: min - greyThreshold,               color: "var(--green)" },
-    { name: "GRAY ZONE", value: greyThreshold - distressThreshold, color: "var(--amber)" },
-    { name: "DISTRESS", value: distressThreshold - max,           color: "var(--red)" },
-  ];
-
-  const needleTip = toXY(angleOf(z), needleLen, cx, cy);
-
-  return (
-    <div>
-      <div style={{position:"relative", width: "100%", maxWidth: W, margin: "0 auto"}}>
-        <PieChart width={W} height={H}>
-          <Pie
-            data={bandData}
-            dataKey="value"
-            cx={cx} cy={cy}
-            startAngle={180} endAngle={0}
-            innerRadius={rInner} outerRadius={rOuter}
-            stroke="none"
-            isAnimationActive={false}
-          >
-            {bandData.map((d, i) => <Cell key={i} fill={d.color} fillOpacity={0.30}/>)}
-          </Pie>
-        </PieChart>
-        <svg width={W} height={H} style={{position:"absolute", top:0, left:0, pointerEvents:"none"}}>
-          {/* Peer tick marks — same scale, muted, hoverable */}
-          {peerStats && peerStats.sorted.map((p, i) => {
-            const a = angleOf(p.z);
-            const p1 = toXY(a, tickInner, cx, cy);
-            const p2 = toXY(a, tickOuter, cx, cy);
-            return (
-              <line key={i} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
-                stroke="var(--ink-3)" strokeWidth="2.5" strokeLinecap="round" opacity="0.65">
-                <title>{`${p.ticker}: ${p.z.toFixed(2)}`}</title>
-              </line>
-            );
-          })}
-          {/* Needle — className (not a static line) so it sweeps to its new
-              position via CSS transition on x2/y2 rather than snapping,
-              whenever the score changes (e.g. a fresh run moves it). */}
-          <line className="gauge-needle" x1={cx} y1={cy} x2={needleTip.x} y2={needleTip.y}
-            stroke="var(--ink)" strokeWidth="3" strokeLinecap="round"/>
-          <circle cx={cx} cy={cy} r="5.5" fill="var(--ink)"/>
-          {/* Threshold labels along the arc */}
-          {[min, greyThreshold, distressThreshold, max].map((v, i) => {
-            const p = toXY(angleOf(v), labelR, cx, cy);
-            return (
-              <text key={i} x={p.x} y={p.y} textAnchor="middle" fontSize="9"
-                fontFamily="Geist Mono, monospace" fill="var(--ink-3)">
-                {v.toFixed(2)}
-              </text>
-            );
-          })}
-        </svg>
-      </div>
-      <div style={{display:"flex", alignItems:"baseline", gap: 8, marginTop: -4, flexWrap:"wrap", justifyContent:"center"}}>
-        <span className="mono" style={{fontSize: 22, fontWeight: 500, letterSpacing: "-0.02em"}}>{z.toFixed(2)}</span>
-        <span className="rag-chip" style={{background: `color-mix(in oklch, ${bandColor} 14%, transparent)`, color: bandInk}}>{band}</span>
-        {peerStats && (
-          <span style={{fontSize: 10.5, color: "var(--ink-3)"}}>
-            vs {peerStats.total - 1} peer{peerStats.total - 1 !== 1 ? "s" : ""} · rank {peerStats.rank}/{peerStats.total} (1 = safest) · peer median {peerStats.median.toFixed(2)}
-          </span>
-        )}
-      </div>
-      {peerStats && (
-        <div style={{display:"flex", flexWrap:"wrap", gap:4, marginTop:8}}>
-          {peerStats.sorted.map((p, i) => (
-            <span key={i} className="mono" style={{fontSize:9.5, padding:"2px 6px", borderRadius:4,
-              background:"var(--surface-2,var(--surface))", border:"1px solid var(--line)", color:"var(--ink-2)"}}>
-              {p.ticker} {p.z.toFixed(2)}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+// Altman Z''-Score: LOWER = closer to distress. peers: [{ ticker, z_score }]
+function ZScoreGauge({ z, distressThreshold = 1.1, greyThreshold = 2.6, peers = [], ticker, history }) {
+  return <ScoreZoneBar kind="z" value={z} peers={peers} ticker={ticker} history={history} cuts={[distressThreshold, greyThreshold]}/>;
 }
 
 // ---------- RISK FLOW SANKEY (audit closed loop) ----------

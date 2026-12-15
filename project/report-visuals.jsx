@@ -66,7 +66,7 @@ function ReportRiskGauges({ mscore, zscore, peers = [], ticker = "" }) {
         {haveM && (
           <div style={{ breakInside: "avoid" }}>
             <_RvSub>Earnings Manipulation Risk — Beneish M-Score</_RvSub>
-            <MSG m={m} peers={peers} />
+            <MSG m={m} peers={peers} ticker={ticker || undefined} />
             <div style={{ display: "flex", gap: 10, marginTop: 6, fontSize: 11 }}>
               <span className="mono" style={{ color: "var(--ink-4)" }}>{ticker || "M"} = {m.toFixed(2)}</span>
               {m > -1.78 ? chip("ELEVATED", "red") : m > -2.22 ? chip("GRAY ZONE", "amber") : chip("NORMAL", "green")}
@@ -77,7 +77,7 @@ function ReportRiskGauges({ mscore, zscore, peers = [], ticker = "" }) {
         {haveZ && (
           <div style={{ breakInside: "avoid" }}>
             <_RvSub>Solvency Risk — Altman Z″-Score</_RvSub>
-            <ZSG z={z} peers={peers} />
+            <ZSG z={z} peers={peers} ticker={ticker || undefined} />
             <div style={{ display: "flex", gap: 10, marginTop: 6, fontSize: 11 }}>
               <span className="mono" style={{ color: "var(--ink-4)" }}>{ticker || "Z″"} = {z.toFixed(2)}</span>
               {z <= 1.1 ? chip("DISTRESS", "red") : z <= 2.6 ? chip("GRAY ZONE", "amber") : chip("SAFE", "green")}
