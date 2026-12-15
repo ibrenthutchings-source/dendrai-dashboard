@@ -96,7 +96,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 import uvicorn
 
-from predictive_analytics_tool import run_full_analysis, build_company_xbrl, compute_score_history
+from predictive_analytics_tool import run_full_analysis, build_company_xbrl, compute_score_history, compute_quarterly_score_history
 from edgar_tool import (
     get_company_info,
     fetch_xbrl_facts,
@@ -2649,25 +2649,73 @@ _SCORE_HISTORY_CACHE: Dict[tuple, tuple] = {}
 _SCORE_HISTORY_TTL = 6 * 3600
 
 
-@app.get("/edgar/score-history/{ticker}")
-def edgar_score_history(ticker: str, years: int = Query(default=8, ge=2, le=12)):
-    """Fiscal-year Z'' and M scores for a ticker (oldest first), for the trend charts on the
-    Fraud & Distress panel. Works for any filer with XBRL data (and private companies with uploaded financials)."""
-    key = (ticker.upper(), years)
+def _score_history_for(ticker: str, years: int, quarters: int) -> dict:
+    """Annual and quarterly Z''/M history for one ticker, cached. Raises ValueError for an unknown
+    private ticker and RuntimeError when the filings could not be fetched."""
+    key = (ticker.upper(), years, quarters)
     hit = _SCORE_HISTORY_CACHE.get(key)
     if hit and time.time() - hit[0] < _SCORE_HISTORY_TTL:
         return hit[1]
     try:
         xbrl, meta = build_company_xbrl(ticker)
-        history = compute_score_history(xbrl, max_years=years)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not build score history: {e}")
-    res = {"ticker": ticker.upper(), "company_name": meta.get("company_name"), "basis": "annual (10-K) filings, as currently reported", "history": history}
-    if history:
+        raise RuntimeError(f"Could not build score history: {e}")
+    res = {
+        "ticker": ticker.upper(), "company_name": meta.get("company_name"),
+        "basis": "annual (10-K) filings and trailing-four-quarter (10-Q) figures, as currently reported",
+        "history": compute_score_history(xbrl, max_years=years),
+        "quarterly": compute_quarterly_score_history(xbrl, max_quarters=quarters),
+    }
+    if res["history"] or res["quarterly"]:
         _SCORE_HISTORY_CACHE[key] = (time.time(), res)
     return res
+
+
+@app.get("/edgar/score-history/{ticker}")
+def edgar_score_history(ticker: str, years: int = Query(default=8, ge=2, le=12), quarters: int = Query(default=24, ge=4, le=48)):
+    """Fiscal-year AND quarterly Z'' / M scores for a ticker (oldest first), for the trend charts on the
+    Fraud & Distress panel. Works for any filer with XBRL data (and private companies with uploaded financials)."""
+    try:
+        return _score_history_for(ticker, years, quarters)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+_SCORE_HISTORY_MAX_TICKERS = 15
+
+
+@app.get("/edgar/score-history-multi")
+def edgar_score_history_multi(tickers: str = Query(..., description="Comma-separated tickers"),
+                              years: int = Query(default=8, ge=2, le=12), quarters: int = Query(default=24, ge=4, le=48)):
+    """Score history for several companies at once (the peers on the trend chart), fetched in parallel.
+    A ticker that fails is reported under `errors` and does not fail the others."""
+    seen, wanted = set(), []
+    for t in tickers.split(","):
+        t = t.strip().upper()
+        if t and re.fullmatch(r"[A-Z0-9.\-]{1,12}", t) and t not in seen:
+            seen.add(t); wanted.append(t)
+    wanted = wanted[:_SCORE_HISTORY_MAX_TICKERS]
+    if not wanted:
+        raise HTTPException(status_code=422, detail="No valid tickers given")
+
+    def one(t):
+        try:
+            return t, _score_history_for(t, years, quarters), None
+        except Exception as e:  # noqa: BLE001 — one bad peer must not fail the rest
+            return t, None, str(e)
+
+    results, errors = {}, {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(wanted))) as pool:
+        for t, res, err in pool.map(one, wanted):
+            if res is not None:
+                results[t] = res
+            else:
+                errors[t] = err
+    return {"results": results, "errors": errors}
 
 
 # A saved peer set below this count of usable, enriched peers is treated as

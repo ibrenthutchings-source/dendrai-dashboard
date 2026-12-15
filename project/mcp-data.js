@@ -438,9 +438,14 @@ window.MCP = (function () {
     return _get(`/history/grey-swan-probability/${encodeURIComponent(ticker)}`);
   }
 
-  /** Fiscal-year Altman Z'' / Beneish M recomputed from past 10-Ks (oldest first): { history: [{period, z_score, m_score, m_defaulted}] }. */
+  /** Altman Z'' / Beneish M recomputed from filings (oldest first): { history: [fiscal years], quarterly: [trailing-four-quarter points] }, each {period, z_score, m_score, m_defaulted}. */
   async function fetchScoreHistory(ticker) {
     return _get(`/edgar/score-history/${encodeURIComponent(ticker)}`);
+  }
+
+  /** The same for several companies at once (the peers on the trend chart): { results: {TICKER: {...}}, errors: {TICKER: msg} }. */
+  async function fetchScoreHistoryMulti(tickers) {
+    return _get(`/edgar/score-history-multi?tickers=${encodeURIComponent((tickers || []).join(","))}`);
   }
 
   /** Past Beneish M / Altman Z'' values (oldest first): { history: [{run_id, run_at, m_score, z_score}] }. */
@@ -1399,6 +1404,7 @@ window.MCP = (function () {
     fetchGreySwanHistory,
     fetchFraudDistressHistory,
     fetchScoreHistory,
+    fetchScoreHistoryMulti,
     withRunHistory,
     fetchRiskFactorChanges,
     fetchAllegations,

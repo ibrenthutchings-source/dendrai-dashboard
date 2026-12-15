@@ -7,7 +7,7 @@
    ============================================================ */
 import {
   ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid,
-  Tooltip, ReferenceLine, ResponsiveContainer, Brush,
+  Tooltip, ReferenceLine, ReferenceArea, ResponsiveContainer, Brush,
   PieChart, Pie, Cell,
 } from 'recharts';
 
@@ -892,23 +892,21 @@ const _ZB_ZONES = {
 
 function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
   const cfg = _ZB_ZONES[kind];
-  // Trend data: fiscal-year scores recomputed from past 10-Ks (a real multi-year history), falling
-  // back to the scores saved by earlier runs when annual data is not available.
-  const [trend, setTrend] = React.useState(null);   // { pts: [{ v, label, at, defaulted }], basis }
+  // Trend data for the company: quarterly (trailing four quarters) and fiscal-year scores recomputed
+  // from its filings, falling back to the scores saved by earlier runs when filings are not available.
+  const [trend, setTrend] = React.useState(null);   // { annual, quarterly, runs } of { v, at, def }
   React.useEffect(() => {
-    const fromRuns = rows => ({ pts: (rows || []).map(h => ({ v: h[cfg.peerKey], at: h.run_at, label: _zbDate(h.run_at) })).filter(p => Number.isFinite(p.v)),
-      basis: "Scores saved by earlier runs of this loop." });
-    if (Array.isArray(history)) { setTrend(fromRuns(history)); return; }
+    const rowsOf = (rows, dateKey) => (rows || []).map(h => ({ v: h[cfg.peerKey], at: h[dateKey], def: kind === "m" ? (h.m_defaulted || 0) : 0 })).filter(p => Number.isFinite(p.v));
+    if (Array.isArray(history)) { setTrend({ annual: [], quarterly: [], runs: rowsOf(history, "run_at") }); return; }
     if (!ticker || !window.MCP) return;
     let live = true;
     const runsFallback = () => window.MCP.fetchFraudDistressHistory
-      ? window.MCP.fetchFraudDistressHistory(ticker).then(r => live && setTrend(fromRuns(r.history))).catch(() => {}) : null;
+      ? window.MCP.fetchFraudDistressHistory(ticker).then(r => live && setTrend({ annual: [], quarterly: [], runs: rowsOf(r.history, "run_at") })).catch(() => {}) : null;
     if (window.MCP.fetchScoreHistory) {
       window.MCP.fetchScoreHistory(ticker).then(r => {
         if (!live) return;
-        const pts = (r.history || []).map(h => ({ v: h[cfg.peerKey], at: h.period, label: _zbPeriod(h.period), defaulted: kind === "m" ? (h.m_defaulted || 0) : 0 }))
-          .filter(p => Number.isFinite(p.v));
-        if (pts.length >= 2) setTrend({ pts, basis: "Recomputed for each fiscal year from the company's annual (10-K) filings, as currently reported (restated figures replace the originals)." });
+        const annual = rowsOf(r.history, "period"), quarterly = rowsOf(r.quarterly, "period");
+        if (annual.length >= 2 || quarterly.length >= 4) setTrend({ annual, quarterly, runs: [] });
         else runsFallback();
       }).catch(runsFallback);
     } else runsFallback();
@@ -935,7 +933,7 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
   (peers || []).filter(p => Number.isFinite(p[cfg.peerKey])).forEach(p => {
     const t = p.ticker || p.name || p.company_name || "?";
     if (ticker && String(t).toUpperCase() === String(ticker).toUpperCase()) return;
-    peerMap.set(String(t).toUpperCase(), { t, v: p[cfg.peerKey] });
+    peerMap.set(String(t).toUpperCase(), { t, v: p[cfg.peerKey], tk: p.ticker ? String(p.ticker).toUpperCase() : null });
   });
   const peerList = [...peerMap.values()];
   const saferFirst = (a, b) => cfg.higherIsSafer ? b.v - a.v : a.v - b.v;
@@ -982,8 +980,6 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
       {dot(v, self)}
     </span>
   );
-
-  const trendPts = trend && trend.pts.length >= 2 ? trend.pts : null;
 
   const small = { fontSize: 10.5, color: "var(--ink-3)" };
   return (
@@ -1073,131 +1069,246 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
       )}
 
       {/* How the score has moved over time, drawn on the same zones */}
-      {trendPts && (
+      {trend && (trend.quarterly.length >= 4 || trend.annual.length >= 2 || trend.runs.length >= 2) && (
         <div>
-          <div style={{ ...small, marginBottom: 4 }}>{cfg.label} over time ({trendPts.length} {trend.basis.startsWith("Recomputed") ? "fiscal years" : "runs"})</div>
-          <ZoneTrendChart cfg={cfg} pts={trendPts} cuts={cuts} basis={trend.basis}/>
+          <div style={{ ...small, marginBottom: 4 }}>{cfg.label} over time</div>
+          <ZoneTrendChart cfg={cfg} kind={kind} cuts={cuts} company={trend}
+            peerTickers={peerList.map(p => p.tk).filter(Boolean)}/>
         </div>
       )}
     </div>
   );
-}
-function _zbPeriod(end) {
-  const d = end ? new Date(end + "T00:00:00") : null;
-  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", year: "2-digit" }).replace(" ", " ’") : (end || "");
 }
 function _zbDate(iso) {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
 }
 
-// Time-series chart of one fraud/distress score over fiscal years (or saved runs), drawn on the
-// same three named zones as the bar: safer is up, the zone boundaries are labelled, every point is
-// coloured by the zone it fell in, and a table of the numbers sits underneath.
-function ZoneTrendChart({ cfg, pts, cuts, basis }) {
-  const wrapRef = React.useRef(null);
-  const [w, setW] = React.useState(320);
-  const [hover, setHover] = React.useState(null);
-  React.useEffect(() => {
-    const el = wrapRef.current; if (!el) return;
-    const measure = () => setW(Math.max(240, Math.round(el.getBoundingClientRect().width)));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure); ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+// ---------- Z''/M time-series chart ----------
+// Same chart approach as the financial forecast charts (Recharts, zoom/pan Brush with +/- controls,
+// peers compared against a median line and a middle-half band, single peers toggled from the legend),
+// drawn on the three named zones. Quarterly points use trailing four quarters; annual points are
+// fiscal years. Peers with different fiscal years are aligned to the nearest calendar quarter.
+const _ZB_PEER_COLORS = ["#9c6ade", "#e8a838", "#4aad52", "#e05c5c", "#5bc4c4", "#3d8bd4", "#c77dff", "#57cc99", "#f4a261", "#d4a017", "#6c8ebf", "#b5651d"];
+const _ZB_MAX_PEERS = 12;
 
+// Calendar-quarter (or year) bucket of a period end: shifting back 45 days puts a Jan/Feb/Mar-ish
+// fiscal quarter end in the calendar quarter it is nearest to (Jan 26 -> Q4 of the prior year).
+function _zbBucket(end, gran) {
+  const t = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t - 45 * 86400000);
+  const y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3), yy = String(y).slice(2);
+  return gran === "annual" ? { key: `${y}`, label: `FY ’${yy}` } : { key: `${y}-${q + 1}`, label: `Q${q + 1} ’${yy}` };
+}
+
+function ZoneTrendChart({ cfg, kind, cuts, company, peerTickers = [] }) {
+  const hasQ = company.quarterly.length >= 4, hasA = company.annual.length >= 2;
+  const [gran, setGran] = React.useState(hasQ ? "quarterly" : hasA ? "annual" : "runs");
+  const [compare, setCompare] = React.useState(false);
+  const [peerData, setPeerData] = React.useState(null);        // null | "loading" | "error" | { results, errors }
+  const [shown, setShown] = React.useState(() => new Set());   // peers drawn as their own line (default: median + band only)
+  const peerKey = peerTickers.slice(0, _ZB_MAX_PEERS).join(",");
   const [cutA, cutB] = cuts;
+
+  React.useEffect(() => {
+    if (!compare || !peerKey || peerData) return;
+    if (!(window.MCP && window.MCP.fetchScoreHistoryMulti)) { setPeerData("error"); return; }
+    let live = true;
+    setPeerData("loading");
+    window.MCP.fetchScoreHistoryMulti(peerKey.split(",")).then(r => live && setPeerData(r || "error")).catch(() => live && setPeerData("error"));
+    return () => { live = false; };
+  }, [compare, peerKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const zoneOf = v => cfg.higherIsSafer ? (v <= cutA ? 0 : v <= cutB ? 1 : 2) : (v > cutA ? 0 : v > cutB ? 1 : 2);
-  const vals = pts.map(p => p.v);
-  const span = (Math.max(...vals) - Math.min(...vals)) || 1;
-  // The value range always covers the three zones and every point, with a little padding
-  const lo = Math.min(cfg.lo, Math.min(...vals) - span * 0.08), hi = Math.max(cfg.hi, Math.max(...vals) + span * 0.08);
-  const H = 176, mL = 44, mR = 78, mT = 12, mB = 26;
-  const pw = w - mL - mR, ph = H - mT - mB;
-  const yOf = v => mT + (1 - (cfg.higherIsSafer ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo))) * ph;   // safer = up
-  const xOf = i => mL + (pts.length < 2 ? pw / 2 : (i / (pts.length - 1)) * pw);
-  const yA = yOf(cutA), yB = yOf(cutB);
-  // zone bands, top to bottom: best zone, gray zone, worst zone
-  const bands = [
-    { zi: 2, y0: mT, y1: yB }, { zi: 1, y0: yB, y1: yA }, { zi: 0, y0: yA, y1: mT + ph },
-  ];
-  const col = zi => `var(--${cfg.tones[zi]})`, ink = zi => `var(--${cfg.tones[zi]}-ink)`;
-  const fmt = v => v.toFixed(2);
-  const first = pts[0], last = pts[pts.length - 1];
-  const delta = last.v - first.v;
-  const improved = cfg.higherIsSafer ? delta > 0 : delta < 0;
-  const flat = Math.abs(delta) < 0.05;
-  const zFirst = zoneOf(first.v), zLast = zoneOf(last.v);
-  const best = pts.reduce((a, b) => ((cfg.higherIsSafer ? b.v > a.v : b.v < a.v) ? b : a));
-  const worst = pts.reduce((a, b) => ((cfg.higherIsSafer ? b.v < a.v : b.v > a.v) ? b : a));
+  const fmt = v => (Number.isFinite(v) ? v.toFixed(2) : "—");
+  const loaded = peerData && typeof peerData === "object" ? peerData : null;
+
+  const model = React.useMemo(() => {
+    const pick = rec => gran === "annual" ? rec.annual : gran === "quarterly" ? rec.quarterly : rec.runs;
+    const bucketOf = at => gran === "runs" ? { key: at || "", label: _zbDate(at) } : _zbBucket(at, gran);
+    const rows = new Map();
+    const touch = b => { if (!rows.has(b.key)) rows.set(b.key, { key: b.key, label: b.label }); return rows.get(b.key); };
+    const own = pick(company) || [];
+    own.forEach(p => { const b = bucketOf(p.at); if (b) { const r = touch(b); r.company = p.v; r.companyDef = p.def || 0; } });
+    const peerNames = [];
+    if (loaded && gran !== "runs") {
+      peerTickers.slice(0, _ZB_MAX_PEERS).forEach(t => {
+        const rec = loaded.results && loaded.results[t.toUpperCase()];
+        if (!rec) return;
+        const pts = (gran === "annual" ? rec.history : rec.quarterly) || [];
+        let any = false;
+        pts.forEach(h => { const v = h[cfg.peerKey]; const b = Number.isFinite(v) ? bucketOf(h.period) : null; if (b) { touch(b)["p_" + t] = v; any = true; } });
+        if (any) peerNames.push(t);
+      });
+    }
+    const list = [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    const pct = (arr, f) => { const x = (arr.length - 1) * f, lo = Math.floor(x), hi = Math.ceil(x); return arr[lo] + (arr[hi] - arr[lo]) * (x - lo); };
+    list.forEach(r => {
+      const vs = peerNames.map(t => r["p_" + t]).filter(Number.isFinite).sort((a, b) => a - b);
+      if (vs.length >= 2) { r.median = pct(vs, 0.5); r.range = [pct(vs, 0.25), pct(vs, 0.75)]; r.peerN = vs.length; }
+    });
+    // y range: the three zones plus the company and the peer median/band (single peers far outside are clipped)
+    const seen = [];
+    list.forEach(r => { if (Number.isFinite(r.company)) seen.push(r.company); if (r.range) seen.push(r.range[0], r.range[1]); });
+    const lo0 = Math.min(cfg.lo, ...seen), hi0 = Math.max(cfg.hi, ...seen), pad = (hi0 - lo0) * 0.04;
+    // round the axis ends to the nearest half point so the scale reads cleanly
+    return { rows: list, peerNames, lo: Math.floor((lo0 - pad) * 2) / 2, hi: Math.ceil((hi0 + pad) * 2) / 2, hasCompany: own.length };
+  }, [gran, company, loaded, peerKey, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { rows, peerNames, lo, hi } = model;
+  const zoom = useChartZoom(rows.length);
+  const mounted = useMountedAfterPaint();
+  const showZoom = rows.length >= ZOOM_MIN_POINTS;
+
+  const ownPts = rows.filter(r => Number.isFinite(r.company));
+  if (ownPts.length < 2) return <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>Not enough history to chart yet.</div>;
+
+  const first = ownPts[0], last = ownPts[ownPts.length - 1];
+  const delta = last.company - first.company;
+  const improved = cfg.higherIsSafer ? delta > 0 : delta < 0, flat = Math.abs(delta) < 0.05;
+  const zFirst = zoneOf(first.company), zLast = zoneOf(last.company);
+  const best = ownPts.reduce((a, b) => ((cfg.higherIsSafer ? b.company > a.company : b.company < a.company) ? b : a));
+  const worst = ownPts.reduce((a, b) => ((cfg.higherIsSafer ? b.company < a.company : b.company > a.company) ? b : a));
   const moves = [];
-  pts.forEach((p, i) => { if (i && zoneOf(p.v) !== zoneOf(pts[i - 1].v)) moves.push(`${p.label}: ${cfg.names[zoneOf(pts[i - 1].v)]} → ${cfg.names[zoneOf(p.v)]}`); });
-  const defaulted = pts.filter(p => p.defaulted > 0).length;
-  const xTickEvery = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(pw / 56))));
+  ownPts.forEach((r, i) => { if (i && zoneOf(r.company) !== zoneOf(ownPts[i - 1].company)) moves.push(`${r.label}: ${cfg.names[zoneOf(ownPts[i - 1].company)]} → ${cfg.names[zoneOf(r.company)]}`); });
+  const defaulted = ownPts.filter(r => r.companyDef > 0).length;
+  const lastMed = [...rows].reverse().find(r => r.median != null && Number.isFinite(r.company));
+
+  const col = zi => `var(--${cfg.tones[zi]})`, ink = zi => `var(--${cfg.tones[zi]}-ink)`;
+  const bands = cfg.higherIsSafer ? [[lo, cutA, 0], [cutA, cutB, 1], [cutB, hi, 2]] : [[cutA, hi, 0], [cutB, cutA, 1], [lo, cutB, 2]];
+  const ticks = [...new Set([lo, cutA, cutB, hi].map(v => +v.toFixed(2)))].sort((a, b) => a - b);
+  const axisTick = { fontSize: 9, fill: "var(--ink-3)", fontFamily: "Geist Mono, monospace" };
   const small = { fontSize: 10.5, color: "var(--ink-3)" };
+  const periodWord = gran === "annual" ? "fiscal years" : gran === "quarterly" ? "quarters" : "runs";
+
+  const ZoneDot = ({ cx, cy, payload, index }) => {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(payload?.company)) return <g key={index}/>;
+    const zi = zoneOf(payload.company), hollow = payload.companyDef > 0;
+    return <circle key={index} cx={cx} cy={cy} r={3.6} fill={hollow ? "var(--surface)" : col(zi)} stroke={hollow ? col(zi) : "var(--surface)"} strokeWidth={1.6}/>;
+  };
+  const ChartTooltip = ({ active, payload }) => {
+    if (!active || !payload?.length) return null;
+    const r = payload[0].payload || {};
+    return (
+      <div style={{ background: "var(--bg)", border: "1px solid var(--line-strong)", borderRadius: 6, padding: "6px 10px", fontSize: 11, fontFamily: "Geist Mono, monospace", boxShadow: "0 2px 8px rgba(0,0,0,0.12)", pointerEvents: "none" }}>
+        <div style={{ color: "var(--ink-3)", fontSize: 9, marginBottom: 4 }}>{r.label}</div>
+        {Number.isFinite(r.company) && (
+          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 2 }}>
+            <span style={{ width: 8, height: 8, borderRadius: "50%", background: col(zoneOf(r.company)) }}/>
+            <span style={{ flex: 1, color: "var(--ink-2)" }}>This company</span>
+            <span style={{ fontWeight: 600 }}>{fmt(r.company)}</span>
+            <span style={{ color: ink(zoneOf(r.company)), fontSize: 9.5 }}>{cfg.names[zoneOf(r.company)]}</span>
+          </div>
+        )}
+        {r.median != null && <div style={{ display: "flex", gap: 6, marginBottom: 2 }}><span style={{ width: 8 }}/><span style={{ flex: 1, color: "var(--ink-2)" }}>Peer median ({r.peerN})</span><span style={{ fontWeight: 600 }}>{fmt(r.median)}</span></div>}
+        {peerNames.filter(t => shown.has(t) && Number.isFinite(r["p_" + t])).map(t => (
+          <div key={t} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 2 }}>
+            <span style={{ width: 8, height: 8, borderRadius: "50%", background: _ZB_PEER_COLORS[peerNames.indexOf(t) % _ZB_PEER_COLORS.length] }}/>
+            <span style={{ flex: 1, color: "var(--ink-2)" }}>{t}</span><span style={{ fontWeight: 600 }}>{fmt(r["p_" + t])}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const btn = on => ({ fontSize: 10.5, padding: "3px 9px", borderRadius: 5, cursor: "pointer", border: `1px solid ${on ? "var(--ink)" : "var(--line)"}`, background: on ? "var(--ink)" : "var(--surface)", color: on ? "var(--surface)" : "var(--ink-2)" });
+  const toggleShown = t => setShown(prev => { const n = new Set(prev); if (n.has(t)) n.delete(t); else n.add(t); return n; });
+  const failed = loaded && loaded.errors ? Object.keys(loaded.errors) : [];
 
   return (
     <div>
-      <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.45, marginBottom: 6 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+        {(hasQ || hasA) && (
+          <span style={{ display: "inline-flex", gap: 4 }} role="group" aria-label="Time basis">
+            {hasQ && <button type="button" onClick={() => setGran("quarterly")} style={btn(gran === "quarterly")}>Quarterly</button>}
+            {hasA && <button type="button" onClick={() => setGran("annual")} style={btn(gran === "annual")}>Annual</button>}
+          </span>
+        )}
+        {gran !== "runs" && peerTickers.length > 0 && (
+          <button type="button" onClick={() => setCompare(c => !c)} style={btn(compare)} title="Add the peer median, the middle half of peers, and any single peer you pick">
+            {compare ? "Hide peers" : `Compare with peers (${Math.min(peerTickers.length, _ZB_MAX_PEERS)})`}
+          </button>
+        )}
+        {peerData === "loading" && <span style={small}>Loading peer history…</span>}
+        {peerData === "error" && <span style={{ ...small, color: "var(--red-ink)" }}>Could not load peers.</span>}
+        <span style={{ flex: 1 }}/>
+        {showZoom && <ZoomControls zoom={zoom} color="var(--acc)"/>}
+      </div>
+
+      <div style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.45, marginBottom: 4 }}>
         {flat ? "Little changed" : improved ? "Improved" : "Worsened"} by {fmt(Math.abs(delta))} since {first.label}
         {zFirst !== zLast ? `, moving from ${cfg.names[zFirst]} to ${cfg.names[zLast]}` : `, staying in ${cfg.names[zLast]}`}.
-        {" "}Best {best.label} ({fmt(best.v)}); weakest {worst.label} ({fmt(worst.v)}).
+        {" "}Best {best.label} ({fmt(best.company)}); weakest {worst.label} ({fmt(worst.company)}).
+        {compare && lastMed ? ` ${lastMed.label}: ${fmt(lastMed.company)} vs peer median ${fmt(lastMed.median)} (${cfg.names[zoneOf(lastMed.median)].toLowerCase()}).` : ""}
       </div>
-      <div ref={wrapRef} style={{ width: "100%" }}>
-        <svg width={w} height={H} role="img" aria-label={`${cfg.label} over ${pts.length} periods, from ${fmt(first.v)} to ${fmt(last.v)}`} style={{ display: "block", overflow: "visible" }}>
-          {bands.map(b => (
-            <g key={b.zi}>
-              <rect x={mL} y={b.y0} width={pw} height={Math.max(0, b.y1 - b.y0)} fill={`color-mix(in oklch, ${col(b.zi)} 18%, transparent)`}/>
-              {b.y1 - b.y0 > 11 && (
-                <text x={mL + pw + 6} y={(b.y0 + b.y1) / 2} dominantBaseline="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fontWeight="600" letterSpacing=".05em" fill={ink(b.zi)}>
-                  {cfg.names[b.zi].toUpperCase()}
-                </text>
-              )}
-            </g>
+
+      <ResponsiveContainer width="100%" height={showZoom ? 250 : 220}>
+        <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
+          {bands.map(([a, b, zi]) => (
+            <ReferenceArea key={zi} y1={a} y2={b} fill={col(zi)} fillOpacity={0.16} stroke="none" ifOverflow="hidden"
+              label={{ value: cfg.names[zi].toUpperCase(), position: "insideTopRight", fontSize: 8.5, fontFamily: "Geist Mono, monospace", fontWeight: 600, fill: ink(zi) }}/>
           ))}
-          {[[cutA, yA], [cutB, yB]].map(([v, y], i) => (
-            <g key={i}>
-              <line x1={mL} x2={mL + pw} y1={y} y2={y} stroke="var(--ink-3)" strokeWidth="1" strokeDasharray="3 3" opacity="0.7"/>
-              <text x={mL - 6} y={y} textAnchor="end" dominantBaseline="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-2)">{fmt(v)}</text>
-            </g>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" strokeOpacity={0.5} vertical={false}/>
+          <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={14}/>
+          <YAxis reversed={!cfg.higherIsSafer} domain={[lo, hi]} allowDataOverflow ticks={ticks} interval={0} tickFormatter={v => v.toFixed(2)} tick={axisTick} tickLine={false} axisLine={false} width={44}/>
+          <Tooltip content={<ChartTooltip/>} cursor={{ stroke: "var(--line-strong)", strokeWidth: 1, strokeDasharray: "2 2" }}/>
+          <ReferenceLine y={cutA} stroke="var(--ink-3)" strokeDasharray="3 3" strokeOpacity={0.7}/>
+          <ReferenceLine y={cutB} stroke="var(--ink-3)" strokeDasharray="3 3" strokeOpacity={0.7}/>
+          {peerNames.length >= 2 && <Area dataKey="range" fill="var(--ink-4)" fillOpacity={0.18} stroke="none" connectNulls isAnimationActive={false} legendType="none"/>}
+          {peerNames.length >= 2 && <Line type="monotone" dataKey="median" stroke="var(--ink-3)" strokeWidth={1.4} strokeDasharray="3 3" dot={false} connectNulls isAnimationActive={false} legendType="none"/>}
+          {peerNames.filter(t => shown.has(t)).map(t => (
+            <Line key={t} type="monotone" dataKey={"p_" + t} stroke={_ZB_PEER_COLORS[peerNames.indexOf(t) % _ZB_PEER_COLORS.length]} strokeWidth={1.4}
+              dot={{ r: 1.8, strokeWidth: 0, fill: _ZB_PEER_COLORS[peerNames.indexOf(t) % _ZB_PEER_COLORS.length] }} connectNulls isAnimationActive={false} legendType="none"/>
           ))}
-          <text x={4} y={mT + 4} fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">safer</text>
-          <text x={4} y={mT + ph} fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">worse</text>
-          <polyline fill="none" stroke="var(--ink-2)" strokeWidth="1.75" strokeLinejoin="round" points={pts.map((p, i) => `${xOf(i)},${yOf(p.v)}`).join(" ")}/>
-          {pts.map((p, i) => {
-            const isLast = i === pts.length - 1, zi = zoneOf(p.v), on = hover === i;
-            return (
-              <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ cursor: "default" }}>
-                <title>{`${p.label}: ${fmt(p.v)} (${cfg.names[zi]})${p.defaulted > 0 ? ` · ${p.defaulted} input(s) unavailable, neutral values used` : ""}`}</title>
-                <circle cx={xOf(i)} cy={yOf(p.v)} r={14} fill="transparent"/>
-                <circle cx={xOf(i)} cy={yOf(p.v)} r={isLast || on ? 6 : 4.5} fill={p.defaulted > 0 ? "var(--surface)" : col(zi)} stroke={p.defaulted > 0 ? col(zi) : "var(--surface)"} strokeWidth="2"/>
-                {(isLast || on) && (
-                  <text x={xOf(i)} y={yOf(p.v) + (yOf(p.v) > mT + 18 ? -11 : 16)} textAnchor={isLast && !on ? "end" : "middle"} fontFamily="Geist Mono, monospace" fontSize="10.5" fontWeight="600" fill="var(--ink)">{fmt(p.v)}</text>
-                )}
-              </g>
-            );
-          })}
-          {pts.map((p, i) => ((i % xTickEvery === 0 && (pts.length - 1 - i === 0 || pts.length - 1 - i >= xTickEvery)) || i === pts.length - 1) && (
-            <text key={i} x={xOf(i)} y={H - 8} textAnchor="middle" fontFamily="Geist Mono, monospace" fontSize="9.5" fill="var(--ink-3)">{p.label}</text>
-          ))}
-        </svg>
+          <Line type="monotone" dataKey="company" stroke="var(--ink)" strokeWidth={2} dot={<ZoneDot/>} activeDot={{ r: 5.5, strokeWidth: 0, fill: "var(--ink)" }} connectNulls isAnimationActive={false} legendType="none"/>
+          {showZoom && mounted && (
+            <Brush dataKey="label" height={20} travellerWidth={8} startIndex={zoom.startIndex} endIndex={zoom.endIndex} onChange={zoom.onBrushChange}
+              stroke="var(--acc)" fill="var(--surface-2, var(--surface))" tick={axisTick}/>
+          )}
+        </ComposedChart>
+      </ResponsiveContainer>
+
+      <div className="gov-peer-legend">
+        <span className="gov-peer-legend-item" style={{ cursor: "default" }}><span className="gov-peer-legend-swatch" style={{ background: "var(--ink)" }}/>This company</span>
+        {peerNames.length >= 2 && <>
+          <span className="gov-peer-legend-item" style={{ cursor: "default" }} title="25th–75th percentile of peers with data in that period"><span className="gov-peer-legend-swatch" style={{ background: "var(--ink-4)", opacity: 0.4 }}/>Peer range (middle half)</span>
+          <span className="gov-peer-legend-item" style={{ cursor: "default" }}><span className="gov-peer-legend-swatch" style={{ background: "var(--ink-3)" }}/>Peer median</span>
+        </>}
+        {peerNames.map((t, i) => (
+          <button key={t} type="button" className={"gov-peer-legend-item" + (shown.has(t) ? "" : " off")} onClick={() => toggleShown(t)}
+            title={shown.has(t) ? "Click to hide this peer's line" : "Click to draw this peer's line"}>
+            <span className="gov-peer-legend-swatch" style={{ background: _ZB_PEER_COLORS[i % _ZB_PEER_COLORS.length] }}/>{t}
+          </button>
+        ))}
       </div>
+
+      {compare && peerNames.length === 1 && <div style={{ ...small, marginTop: 2 }}>Only one peer has data here, so there is no median or range to draw. Pick it in the legend to see its line.</div>}
+      {compare && failed.length > 0 && <div style={{ ...small, marginTop: 2 }}>No usable filings for: {failed.join(", ")}.</div>}
       {moves.length > 0 && <div style={{ ...small, marginTop: 4 }}>Zone changes: {moves.join(" · ")}</div>}
-      {defaulted > 0 && <div style={{ ...small, marginTop: 2 }}>Hollow points: some inputs were not in that year's filing, so neutral values were used.</div>}
+      {defaulted > 0 && <div style={{ ...small, marginTop: 2 }}>Hollow points: some inputs were not in that period's filings, so neutral values were used.</div>}
       <details style={{ marginTop: 6 }}>
         <summary style={{ ...small, cursor: "pointer" }}>View the numbers</summary>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 4 }}>
-          <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}><th style={{ fontWeight: 500, padding: "2px 4px" }}>Period</th><th style={{ fontWeight: 500, padding: "2px 4px", textAlign: "right" }}>{cfg.label}</th><th style={{ fontWeight: 500, padding: "2px 4px" }}>Zone</th></tr></thead>
-          <tbody>{[...pts].reverse().map((p, i) => (
-            <tr key={i} style={{ borderTop: "1px solid var(--line)" }}>
-              <td style={{ padding: "2px 4px" }}>{p.label}</td>
-              <td className="mono" style={{ padding: "2px 4px", textAlign: "right" }}>{fmt(p.v)}</td>
-              <td style={{ padding: "2px 4px", color: ink(zoneOf(p.v)) }}>{cfg.names[zoneOf(p.v)]}</td>
+          <thead><tr style={{ textAlign: "left", color: "var(--ink-3)" }}>
+            <th style={{ fontWeight: 500, padding: "2px 4px" }}>Period</th><th style={{ fontWeight: 500, padding: "2px 4px", textAlign: "right" }}>{cfg.label}</th>
+            <th style={{ fontWeight: 500, padding: "2px 4px" }}>Zone</th>{compare && peerNames.length >= 2 && <th style={{ fontWeight: 500, padding: "2px 4px", textAlign: "right" }}>Peer median</th>}
+          </tr></thead>
+          <tbody>{[...ownPts].reverse().map(r => (
+            <tr key={r.key} style={{ borderTop: "1px solid var(--line)" }}>
+              <td style={{ padding: "2px 4px" }}>{r.label}</td>
+              <td className="mono" style={{ padding: "2px 4px", textAlign: "right" }}>{fmt(r.company)}</td>
+              <td style={{ padding: "2px 4px", color: ink(zoneOf(r.company)) }}>{cfg.names[zoneOf(r.company)]}</td>
+              {compare && peerNames.length >= 2 && <td className="mono" style={{ padding: "2px 4px", textAlign: "right" }}>{r.median != null ? fmt(r.median) : "—"}</td>}
             </tr>))}</tbody>
         </table>
       </details>
-      <div style={{ ...small, marginTop: 4 }}>{basis}</div>
+      <div style={{ ...small, marginTop: 4 }}>
+        {gran === "runs" ? "Scores saved by earlier runs of this loop."
+          : gran === "quarterly" ? "Each quarter uses the trailing four quarters of income and cash flow with that quarter's balance sheet, compared with a year earlier (the same method as the annual score), from 10-Q and 10-K filings as currently reported."
+          : "Each fiscal year is recomputed from the annual (10-K) filings as currently reported (restated figures replace the originals)."}
+        {gran !== "runs" && " Companies with different fiscal years are aligned to the nearest calendar quarter."}
+        {" "}Shown over {rows.length} {periodWord}.
+      </div>
     </div>
   );
 }

@@ -833,6 +833,108 @@ def compute_score_history(xbrl: dict, max_years: int = 8) -> list:
     return out
 
 
+# Income-statement / cash-flow items (flows over a period) and balance-sheet items (a balance on one
+# date) that the Altman Z'' and Beneish M scores read.
+_SCORE_FLOW_METRICS = ("Revenue", "GrossProfit", "OperatingIncome", "NetIncome", "OperatingCashFlow", "SGA", "Depreciation")
+_SCORE_INSTANT_METRICS = ("TotalAssets", "CurrentAssets", "CurrentLiabilities", "TotalLiabilities", "StockholdersEquity",
+                          "RetainedEarnings", "AccountsReceivable", "PPENet", "LongTermDebtNoncurrent")
+
+
+def _instant_by_end(xbrl: dict, metric: str) -> dict:
+    """{date: balance} for a balance-sheet item from every filing that reports it (10-Q and 10-K);
+    when several filings report the same date, the most recently filed one wins."""
+    by_end: dict = {}
+    for p in xbrl.get(metric, {}).get("data_points", []):
+        if p.get("form") not in (_ANNUAL_FORMS | _QUARTERLY_FORMS) or p.get("val") is None or not p.get("end"):
+            continue
+        cur = by_end.get(p["end"])
+        if cur is None or (p.get("filed") or "") >= (cur.get("filed") or ""):
+            by_end[p["end"]] = p
+    return {e: p["val"] for e, p in by_end.items()}
+
+
+def compute_quarterly_score_history(xbrl: dict, max_quarters: int = 24) -> list:
+    """Altman Z'' and Beneish M for each recent quarter (oldest first), on a trailing-four-quarters basis.
+
+    For the quarter ending q: income-statement and cash-flow items are the sum of the four quarters
+    ending at q (so seasonality cancels out), balance-sheet items are the balances at q, and the
+    "previous year" that the Beneish indices compare against is the same measures one year earlier.
+    They are fed to the SAME compute_financial_ratios / scoring code as the annual score, so the
+    two views can never disagree on the method; at a fiscal year end the quarterly point equals the
+    annual one. A quarter needs four quarters of history for Z'' and eight for M.
+    """
+    flows = {m: extract_quarterly_series(xbrl, m) for m in _SCORE_FLOW_METRICS}
+    base = flows.get("Revenue") or []
+    if len(base) < 4:
+        return []
+    ends = [pt["quarter_end"] for pt in base]
+    by_end = {m: {pt["quarter_end"]: pt["value"] for pt in ser} for m, ser in flows.items()}
+    inst = {m: _instant_by_end(xbrl, m) for m in _SCORE_INSTANT_METRICS}
+
+    def _days(a, b):
+        return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).days
+
+    def _contiguous(i):
+        """True when ends[i-3..i] are four consecutive fiscal quarters (about 3 months apart)."""
+        if i < 3:
+            return False
+        try:
+            return all(75 <= _days(ends[k - 1], ends[k]) <= 105 for k in range(i - 2, i + 1))
+        except ValueError:
+            return False
+
+    def _ttm(metric, i):
+        if not _contiguous(i):
+            return None
+        vals = [by_end[metric].get(e) for e in ends[i - 3:i + 1]]
+        return None if any(v is None for v in vals) else sum(vals)
+
+    def _balance(metric, end):
+        d = inst[metric]
+        if end in d:
+            return d[end]
+        near = [(abs(_days(end, e)), e) for e in d if abs(_days(end, e)) <= 7]
+        return d[min(near)[1]] if near else None
+
+    def _measures(i):
+        out = {m: _ttm(m, i) for m in _SCORE_FLOW_METRICS}
+        out.update({m: _balance(m, ends[i]) for m in _SCORE_INSTANT_METRICS})
+        return out
+
+    out = []
+    for i in range(3, len(ends)):
+        if not _contiguous(i):
+            continue
+        cur = _measures(i)
+        prev = None
+        if i >= 7:
+            try:
+                if 350 <= _days(ends[i - 4], ends[i]) <= 380:
+                    prev = _measures(i - 4)
+            except ValueError:
+                prev = None
+        mini = {}
+        for m in (*_SCORE_FLOW_METRICS, *_SCORE_INSTANT_METRICS):
+            pts = []
+            if cur.get(m) is not None:
+                pts.append({"form": "10-K", "end": ends[i], "val": cur[m], "filed": ends[i]})
+            if prev and prev.get(m) is not None:
+                pts.append({"form": "10-K", "end": ends[i - 4], "val": prev[m], "filed": ends[i - 4]})
+            mini[m] = {"data_points": pts}
+        try:
+            ratios = compute_financial_ratios(mini)
+            z = compute_altman_zscore(ratios)
+            m = compute_beneish_mscore(ratios)
+        except Exception:
+            continue
+        zs, ms = z.get("z_score"), m.get("m_score")
+        if zs is None and ms is None:
+            continue
+        out.append({"period": ends[i], "z_score": zs, "m_score": ms,
+                    "m_defaulted": len(m.get("defaulted") or []) if ms is not None else None})
+    return out[-max_quarters:]
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SECTION 2b — FINANCIAL RISK PIPELINE (Multi-Domain Continuous Risk Pipeline)
 # ══════════════════════════════════════════════════════════════════════════════
