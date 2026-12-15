@@ -546,22 +546,9 @@ function GreySwanCard({ data, ticker }) {
             <span className="mono" style={{fontSize: 10, color: "var(--ink-3)", marginLeft: 8, letterSpacing: ".05em"}}>{data.kind || "GREY SWAN"}</span>
           </div>
           <div className="gs-name">{data.name}</div>
-          <GsLikelihood data={data} ticker={ticker}/>
-          <div className="gs-sub">
-            <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
-          </div>
-          {data.as_of && (
-            <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>
-              Built {new Date(data.as_of).toLocaleString()} from {data.built_from?.assessed_risks ?? "?"} assessed risks
-              · refreshes only when a loop is re-run
-            </div>
-          )}
-          {data.probability_basis && <div className="gs-prob-note">{data.probability_basis}</div>}
-          <div className="gs-headline">{data.headline}</div>
-          <div className="gs-desc">{data.description}</div>
-          {data.selection && <GsWhy sel={data.selection} builtFrom={data.built_from}/>}
         </div>
-        <div className="gs-head-r">
+        <div className="gs-boxes">
+          <GsLikelihood data={data} ticker={ticker}/>
           <div className="gs-arc">
             <div className="gs-arc-side">
               <div className="gs-cell-top"><span className="rag-chip" style={{background: ragSoft[data.starting_rag], color: ragInk[data.starting_rag]}}>
@@ -596,6 +583,21 @@ function GreySwanCard({ data, ticker }) {
               </div>
             </div>
           )}
+        </div>
+        <div className="gs-head-l">
+          <div className="gs-sub">
+            <span style={{color: "var(--ink-2)"}}>{data.risk_id} · {data.risk_name}</span>
+          </div>
+          {data.as_of && (
+            <div className="mono" style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>
+              Built {new Date(data.as_of).toLocaleString()} from {data.built_from?.assessed_risks ?? "?"} assessed risks
+              · refreshes only when a loop is re-run
+            </div>
+          )}
+          {data.probability_basis && <div className="gs-prob-note">{data.probability_basis}</div>}
+          <div className="gs-headline">{data.headline}</div>
+          <div className="gs-desc">{data.description}</div>
+          {data.selection && <GsWhy sel={data.selection} builtFrom={data.built_from}/>}
         </div>
       </div>
 

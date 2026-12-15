@@ -3357,3 +3357,16 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .gs-lik-trend { display: flex; align-items: center; gap: 14px; }
 .gs-lik-trend-line { font-size: 14px; font-weight: 600; }
 .gs-lik-trend-sub { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; max-width: 360px; line-height: 1.4; }
+
+/* Bear / Base / Bull: share row tracks so each box (metrics, assumptions, risks...) lines up across the 3 cards */
+.scen-grid > .scen-card.bear,
+.scen-grid > .scen-card.base,
+.scen-grid > .scen-card.bull {
+  display: grid; grid-row: span 9; grid-template-rows: subgrid; row-gap: 0;
+}
+
+/* Grey swan: title on top, then one row of three equal-height boxes, then the text */
+.gs-head { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.gs-boxes { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: stretch; margin: 10px 0 14px; }
+.gs-boxes > .gs-lik, .gs-boxes > .gs-arc, .gs-boxes > .gs-risk { margin: 0; box-sizing: border-box; min-height: 118px; }
+@media (max-width: 1100px) { .gs-boxes { grid-template-columns: 1fr; } }

@@ -508,6 +508,13 @@ window.RISK_ENGINE = (function () {
     // Plain names for the "risks that would reach red" list (ids like TX-REG mean nothing to a reader)
     const riskLabel = id => { const r = risks.find(x => x.id === id); return r ? (r.name || id).split('—')[0].trim() : id; };
     const redNames = n => topRed.slice(0, n).map(riskLabel);
+    // "A, B, C and 2 others" in plain English, de-duplicated, for sentences
+    const plainList = (ids, max = 3) => {
+      const names = [...new Set(ids.map(riskLabel))];
+      if (names.length <= max) return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+      const rest = names.length - max;
+      return `${names.slice(0, max).join(', ')} and ${rest} other${rest > 1 ? 's' : ''}`;
+    };
     const topAmb = risks.filter(r => r.rag === 'A').map(r => r.id).slice(0, 2);
     // Probability of each case over the next 12 months. A judgement model, not a statistical fit:
     // the more risks are red, the higher their average score and the faster they are moving, the
@@ -533,7 +540,7 @@ window.RISK_ENGINE = (function () {
     const bullRiskM  = revM != null ? Math.max(0, Math.round(revM * -bullImpact))                                      : 0;
     return [
       { id:'bear', name:`Bear — Several risks go wrong at once: ${risks[0]?.name?.split('—')[0].trim() || 'Primary Risk'} plus a weak economy`,
-        description: `${topRed.length > 0 ? `The red risks (${topRed.join(', ')}) all go wrong together` : 'The top two amber risks get worse and turn red'}. Sales fall by 15–25% and the profit margin on products sold shrinks ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'sharply'}. The business starts burning cash, and it gets harder to stay within loan conditions.`,
+        description: `${topRed.length > 0 ? `The risks already rated red (${plainList(topRed)}) all go wrong together` : 'The top two amber risks get worse and turn red'}. Sales fall by 15–25% and the profit margin on products sold shrinks ${ratios.grossMargin != null ? `from ${gmStr} to below ${(Math.max(0,ratios.grossMargin-0.12)*100).toFixed(1)}%` : 'sharply'}. The business starts burning cash, and it gets harder to stay within loan conditions.`,
         probability:(pBear >= 35 ? 'HIGH' : pBear >= 22 ? 'MEDIUM' : 'LOW'), probability_pct:pBear, probability_basis:probBasis, revenue_impact_pct:-18, gross_margin_impact_bps:-380,
         revenue_at_risk_m: bearRiskM,
         runway_days:30, liquidity:'CONSTRAINED', kris_red: topRed.slice(0,3), red_risks: redNames(3),
