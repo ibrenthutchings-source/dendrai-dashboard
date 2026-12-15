@@ -15,7 +15,7 @@ const WORKFLOW_STAGES = [
     id: "risk", label: "Risk Intelligence", icon: "flow",
     desc: "Run the six-stage risk loop for a ticker, track posture run over run, scope SOX ICFR, and build the audit plan the risks justify.",
     items: [
-      { screen: "pipeline", label: "Assess Risk", desc: "The predictive-risk engine — a six-stage AI loop turns live EDGAR filings into scored, forecasted risks with Beneish M-Score and Altman Z''-Score distress flags." },
+      { screen: "pipeline", label: "Assess Risk", desc: "The predictive-risk engine — a six-stage AI loop turns live EDGAR filings into scored, forecasted risks with Beneish M-Score and Altman Z''-Score distress flags, each with quarterly and annual trend charts you can compare against peers and zoom." },
       { screen: "aiinventory", label: "AI System Ledger", desc: "The EU AI Act-style register — every AI system in use, classified by risk tier and mapped to its governance obligations." },
       //{ screen: "ai_governance", label: "AI Governance", desc: "A behavioral audit that tests whether an AI system's attested controls — human review, a current assessment — actually hold up, not just whether they were claimed." },
       { screen: "posturetrend", label: "Risk Posture", desc: "Point-in-time risk snapshots charted run over run, so you can see whether the entity is genuinely improving or quietly deteriorating." },
@@ -29,7 +29,7 @@ const WORKFLOW_STAGES = [
     id: "scenario", label: "Scenario Intelligence", icon: "alert",
     desc: "Test how the risk picture holds up under pressure — unlikely but believable “grey swan” events followed over 90 days, plus a what-if sandbox for economic shocks.",
     items: [
-      { screen: "scenarios", label: "Grey Swan Scenarios", desc: "Beyond Bear/Base/Bull — models the foreseeable low-probability cascade where one contained risk escalates across a quarter, plus reverse-stress breakpoints and historical analogs." },
+      { screen: "scenarios", label: "Grey Swan Scenarios", desc: "Beyond Bear/Base/Bull — fitted Bear/Base/Bull odds in plain English, a watchlist of grey swan events for any company (each with its 12-month likelihood, trend across runs and 90-day cascade), reverse-stress breakpoints and historical analogs." },
       { screen: "scenarioanalysis", label: "Scenario Sandbox", desc: "What-if lab — try different economic shocks and see how risk scores and audit priorities change." },
     ],
   },

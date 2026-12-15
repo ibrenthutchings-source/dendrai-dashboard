@@ -37,6 +37,11 @@ Copy `.env.example` to `.env` and fill in the values you need. All are optional 
 |---|---|---|
 | `DATABASE_URL` | Persistence | PostgreSQL connection string. Without it, the pipeline runs but nothing is saved. |
 | `ANTHROPIC_API_KEY` | AI features | Enables HITL gate recommendations, narrative analysis, persona briefs, and the investigation agent. Without it, those endpoints return HTTP 503. |
+| `DENDRAI_CLAUDE_FAST_MODEL` · `DENDRAI_CLAUDE_FALLBACK_MODEL` | Model tiers | Defaults `claude-haiku-4-5` / `claude-sonnet-4-5`. |
+| `DENDRAI_DAILY_USER_BUDGET_USD` | Daily AI cap per user | Default `0` (off). |
+| `DENDRAI_INVESTIGATE_CACHE_HOURS` | Investigation cache | Default `12`. |
+| `DENDRAI_USE_BATCH_API` · `DENDRAI_BATCH_POLL_INTERVAL_S` | Batch API | Defaults `1` and `120`. |
+| `DENDRAI_CACHE_MIN_CHARS` · `DENDRAI_TOOL_RESULT_MAX_CHARS` · `DENDRAI_DRAFT_EFFORT` | Token tuning | Defaults `5000`, `12000`, `medium`. |
 | `FRED_API_KEY` | Macro correlations | Free key from [fred.stlouisfed.org](https://fred.stlouisfed.org/docs/api/api_key.html). |
 | `ORACLE_FUSION_HOST` | Oracle Fusion | Your pod URL, e.g. `https://mycompany.fa.us6.oraclecloud.com`. |
 | `ORACLE_FUSION_USERNAME` | Oracle Fusion | Service account username (Basic auth). |
@@ -151,6 +156,12 @@ Connects to the SEC EDGAR financial database — the authoritative source of pub
 - `annotate_8k(filing)` — classify and annotate material 8-K events
 
 **REST endpoints:** `POST /edgar/financials`, `/edgar/risk-factors`, `/edgar/8k-events`, `/edgar/peers`, `/edgar/proxy`
+
+**Score history (powers the Z″ / M trend charts):**
+- `GET /edgar/score-history/{ticker}?years=8&quarters=24` returns `{ticker, company_name, basis, history, quarterly}`. `history` is annual, `quarterly` uses trailing-four-quarter flows (`compute_quarterly_score_history`). Z″ needs 4 quarters of history and M needs 8. Cached 6 hours per `(ticker, years, quarters)`. Unknown private ticker → 404; filings unavailable → 502. Peers endpoint with no valid tickers → 422.
+- `GET /edgar/score-history-multi?tickers=A,B,…` fetches up to 15 peers in parallel (6 workers) and returns `{results, errors}`. Tickers must match `[A-Z0-9.\-]{1,12}`; one failing peer does not fail the others.
+- `GET /history/runs/{ticker}/fraud-distress-trend` returns M and Z″ saved by earlier loop runs (fallback when filings cannot be fetched).
+- Tests: `test_score_history.py`.
 
 **MCP server:** `edgar_mcp_server.py` — tools: `edgar_company_info`, `edgar_financial_metrics`, `edgar_risk_factors`, `edgar_proxy_data`, `edgar_filings_index`, `edgar_sic_peers`, `edgar_peer_financials`
 
@@ -327,6 +338,8 @@ Ten analytics models run as a batch for a single ticker.
 **Models included:** Financial Ratio Analysis, Beneish M-Score, Risk Scoring, Scenario Analysis, Grey Swan, Revenue Forecast, Backtest, QoQ Momentum, Peer Benchmarking, Signal Aggregation
 
 **REST endpoint:** `POST /predictive/full-analysis`
+
+**Grey Swan likelihood history:** each run records the lead event's 12-month likelihood in `grey_swan_probability_history` (`db.record_grey_swan_probability`); `GET /history/grey-swan-probability/{ticker}` returns the series. Tests: `test_grey_swan_history.py`.
 
 **MCP server:** `predictive_analytics_mcp_server.py`
 
@@ -780,6 +793,8 @@ JWT-based auth system integrated into `api_server.py`. Provides local login with
 | `GET` | `/auth/admin/audit-log/events` | Catalog of every audited event type, its outcomes and meaning (admin) |
 | `GET` | `/auth/admin/audit-log/verify` | Verify the audit trail's hash chain (admin) |
 
+**User preferences:** `PUT /auth/users/me/preferences` merges a small JSON object into `auth.users.preferences` (shallow merge). `panelSizes` (`navW`, `railW`, `chatW`, `topH`) is validated and clamped server-side (`_clean_panel_sizes`); a `null` value resets that size. Tests: `test_panel_preferences.py`.
+
 **Middleware:** `_DendraiAuthMiddleware` (Starlette `BaseHTTPMiddleware`) validates JWT on all routes except `/auth/`, `/health`, `/db/status`, `/docs`, `/redoc`, `/openapi.json`, `/mcp/`, `/github/`.
 
 **Database schema:** `auth` PostgreSQL schema with 4 tables — `auth.users`, `auth.password_history`, `auth.sso_identities`, `auth.sessions`.
@@ -796,6 +811,15 @@ Claude-powered analysis layers. All require `ANTHROPIC_API_KEY`; return HTTP 503
 - Narrative risk analysis
 - Persona briefs (CAE, CFO, Audit Committee)
 - Agent investigation memo
+
+**Cost and latency controls** (all in `claude_client.py` unless noted):
+- Prompt caching of stable prefixes (minimum size `DENDRAI_CACHE_MIN_CHARS`, default 5000).
+- Model tiers: `DENDRAI_CLAUDE_MODEL` for main work, `DENDRAI_CLAUDE_FAST_MODEL` (default `claude-haiku-4-5`) for light tasks, `DENDRAI_CLAUDE_FALLBACK_MODEL` as fallback.
+- Result caches: the investigation memo is reused for `DENDRAI_INVESTIGATE_CACHE_HOURS` (default 12); other endpoints probe their own cache first (`ai_endpoints._cache_probe`).
+- Async jobs (`ai_jobs.py`): `POST /ai/jobs/{kind}` takes the same body as the synchronous endpoint and returns `{job_id, status, deduped}`; `GET /ai/jobs/{id}` returns `running | done | error` and the result. Polling reads a database row and costs no tokens. An identical submission while one is running attaches to the existing job.
+- Batch API (`ai_batch.py`): background work nobody is watching (the map-detection sweep) is submitted as a Message Batch at half price when `DENDRAI_USE_BATCH_API=1` (default). State lives in `ai_batches` / `ai_batch_items`, so any worker can collect results. `DENDRAI_BATCH_POLL_INTERVAL_S` (default 120) sets the poll timer.
+- Daily budget: `DENDRAI_DAILY_USER_BUDGET_USD` (default `0` = off) blocks further AI calls for a user once their day's spend reaches it, with a message naming the reset time (00:00 UTC).
+- `python token_baseline.py [days]` (needs `DATABASE_URL`) prints spend by call label.
 
 ---
 

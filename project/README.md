@@ -14,6 +14,8 @@ The platform pairs a **deterministic analytics core** (statistical models — AR
 - [Data Modes](#data-modes)
 - [Live Register Rail](#live-register-rail)
 - [Risk Engine](#risk-engine)
+- [Scenarios & Grey Swan](#scenarios--grey-swan)
+- [Distress & Manipulation Scores](#distress--manipulation-scores)
 - [Predictive Analytics (10 Models)](#predictive-analytics-10-models)
 - [AI-Augmented Features](#ai-augmented-features)
 - [Peer Intelligence](#peer-intelligence)
@@ -120,6 +122,10 @@ Select in the sidebar. Each mode changes what gets fetched during a run.
 
 The left nav routes the main canvas (Setup, Pipeline, Controls Monitor, MAPs, Notifications, Audit Scope, Risk-as-Code, Policy-as-Code, Governance Intelligence, Token Usage, User Configuration).
 
+**Resizable panels.** The left navigation, the right Live Register rail, the AI chat panel and the top strip (workflow strip and next-action bar) each have a drag handle. Drag with the mouse, use the arrow keys when a handle is focused (Home and End jump to the limits), or double-click a handle to reset it. Sizes are clamped (nav 180–420px, rail 280–760px, chat 300–760px, top 36–420px). They are saved in the browser (`dendrai.panelSizes` in localStorage) and, for signed-in users, in the account's `preferences.panelSizes` via `PUT /auth/users/me/preferences`, so they follow the user across browsers. The server validates and clamps the values. Handles are hidden below 900px wide, except the chat handle. Code: `panel-resize.jsx`, `app.jsx`.
+
+**Header company chip.** The ticker, company name and focus pill in the header link to **Mission Control** (the Setup screen) where the company and focus are changed.
+
 The **Live Register rail** is a contextual right-hand pane that appears **only on the Pipeline screen, and only after a run has produced data** (`hasRun`). It is the single home for the risk-output views that used to be scattered as separate nav screens and pipeline sub-tabs — **Risk Register, Risk Flow, Forecasts, and Scenarios all live here now** (they are no longer separate left-nav items or sub-tabs). The main canvas widens to a third grid column (`.app-body.has-rail`) when the rail is shown.
 
 ## Live Register Rail
@@ -204,6 +210,26 @@ CE multipliers: `NONE → 1.20 × | WEAK → 1.10 × | ADEQUATE → 0.95 × | ST
 
 ---
 
+## Scenarios & Grey Swan
+
+The **Scenarios** tab of the Live Register rail holds Bear / Base / Bull, the Grey Swan watchlist, the breaking-point check, replays of past crises and the AI-oversight scenario. All wording is plain English: risk codes such as `TX-FRQ` are shown as names ("Financial Reporting Quality") in scenario descriptions and in the red-risk pills. This is applied when the card is drawn, so older saved runs read the same way.
+
+- **Bear / Base / Bull** — each case shows its chance over the next 12 months (statistically fitted to the company's own revenue where there is enough history, otherwise a labelled judgement estimate; see `agentic-tools/scenario_probability.py`). On wide screens the three cards line up row by row.
+- **Grey Swan watchlist** — not tied to one company or industry. `risk-engine.js` holds an event library (universal events plus sector sets such as Semiconductors China retaliation, Financial Services deposit run, Energy climate rules). The lead event and up to four further evidence-backed events are listed in a table; selecting a row switches the card to that event's own 90-day cascade. Each card shows, in one aligned row: **likelihood in the next 12 months** (placed right after the event title), the **Today → 90 days** arc, and **sales at risk**. Step 0 of the cascade is labelled "Assumed" (the event has not happened); later steps show "if it starts, the chance it gets this far".
+- **Likelihood trend** — each run records the lead event's likelihood in `grey_swan_probability_history`; `GET /history/grey-swan-probability/{ticker}` returns the series and the card charts it. Trend is tracked for the lead event only.
+
+## Distress & Manipulation Scores
+
+The Altman Z″ and Beneish M gauges (Pipeline Stage 3, the Live Register rail and reports) share one component, `ScoreZoneBar` in `charts.jsx`:
+
+- A **zone bar** with the company marker. Z″: Distress below 1.10, Gray zone 1.10–2.60, Safe above 2.60 (higher is safer). M: Normal below −2.22, Gray zone −2.22 to −1.78, Elevated above −1.78 (lower is safer).
+- A **peer lane** and a ranked peer list. Peers are de-duplicated by ticker (automatic peers and the user's compare list are merged).
+- A **trend chart** (Quarterly / Annual switch). Quarterly points use the trailing four quarters of income and cash flow with that quarter's balance sheet, through the same scoring code as the annual score, so a quarter that ends a fiscal year equals the annual score exactly. Z″ needs four quarters of history and M needs eight. Hollow markers mean some M inputs were missing and held at neutral.
+- **Compare with peers** loads up to 12 peers on demand and adds a peer median line, a middle-half band and per-peer lines (toggle by clicking a legend chip; an off peer is dimmed and struck through, and all peers start off). Peers with different fiscal years are aligned to the nearest calendar quarter. Peers with no filings are listed as having no usable filings.
+- **Zoom and pan** use the same controls and shared zoom window as the forecast charts (`ChartZoomProvider`, saved in localStorage `dendrai.chartZoom`).
+- Figures are as currently reported, so a restated period shows the restated number.
+- If filings cannot be fetched, the chart falls back to scores saved by earlier loop runs (`GET /history/runs/{ticker}/fraud-distress-trend`), without the quarterly and peer options.
+
 ## Predictive Analytics (10 Models)
 
 Implemented in `project/agentic-tools/predictive_analytics_tool.py`. Activated via MCP mode.
@@ -246,6 +272,10 @@ The investigation agent's tool surface (`agentic-tools/agent_tools.py`) wraps th
 ### Managed Agents (scheduled cloud agent)
 
 `agentic-tools/managed_agent_setup.py` provisions a **Managed Agents** deployment — a persisted Agent + Environment + cron Deployment that re-investigates a ticker autonomously on a schedule, the real version of the Loop tab's copy-paste `/schedule` panel. Run once: `python managed_agent_setup.py --ticker ON --cron "0 8 * * 1"` (optional `--run-now` to smoke-test, `--list` to see runs).
+
+### Token and cost controls
+
+`claude_client.py` caches stable prompt prefixes, routes light tasks to the fast model, and records cost per call. Endpoints also keep result caches, long calls run as async jobs (`/ai/jobs`), background sweeps use the batch API, and an optional daily per-user budget stops runaway spend. `python token_baseline.py [days]` (needs `DATABASE_URL`) prints 30-day spend by call label: calls, average tokens, cache-hit percentage and dollars per call.
 
 ---
 
@@ -294,6 +324,12 @@ python api_server.py --port 8002  # custom port
 | POST | `/loop/hitl/risk-approvals` · `/loop/hitl/scope-approvals` · `/loop/persist` | Persist HITL decisions + loop completion |
 | GET | `/history/runs/{ticker}` · `/history/runs/{ticker}/{run_id}` | Run history |
 | GET | `/history/runs/{run_id}/ai-analyses` | Persisted AI outputs for a run |
+| GET | `/history/runs/{ticker}/fraud-distress-trend` | M and Z″ saved by earlier runs (fallback for the trend chart) |
+| GET | `/history/grey-swan-probability/{ticker}` | Lead grey-swan likelihood recorded per run |
+| GET | `/edgar/score-history/{ticker}?years=8&quarters=24` | Annual and quarterly Z″ / M history from SEC filings (cached 6 hours) |
+| GET | `/edgar/score-history-multi?tickers=A,B,…` | The same for up to 15 peers; one failing peer does not fail the rest |
+| POST · GET | `/ai/jobs/{kind}` · `/ai/jobs/{id}` | Submit a long AI call (audit report, council, Rego drafting) and poll for the result without holding a request open |
+| PUT | `/auth/users/me/preferences` | Merge user preferences (e.g. `panelSizes`) |
 | GET | `/token-usage/summary` | Token usage by user and by feature/source (rolling window) + month/year, MTD/YTD rollups — powers the Token Usage screen |
 
 The `/ai/*` and `/agent/*` routes require `ANTHROPIC_API_KEY`; without it they return `503`. Interactive API docs available at `http://127.0.0.1:8001/docs`.
@@ -367,7 +403,8 @@ dendrai-dashboard/
 │   ├── sidebar.jsx                 # Config panel, data mode toggles, run controls
 │   ├── pipeline.jsx                # Six-stage pipeline UI, gate approval UI
 │   ├── rail.jsx                    # Right rail — Risks/Heatmap/MAPs/Loop/Notifs/Flow/Persona tabs
-│   ├── charts.jsx                  # SVG charts — Heatmap, ForecastChart, MScoreGauge, RiskFlowSankey
+│   ├── charts.jsx                  # Charts — Heatmap, ForecastChart, Z″/M zone gauges with trend charts, RiskFlowSankey
+│   ├── panel-resize.jsx            # Drag handles + limits for resizable nav/rail/chat/top panels
 │   ├── components.jsx              # Shared primitives — Icon, Sparkline, VelocityPill, projectQuarters
 │   ├── risk-engine.js              # Risk profile builder — evidence-scored taxonomy, objectives, MAPs
 │   ├── live-data.js                # EDGAR direct fetch + financial ratio extraction
@@ -380,7 +417,7 @@ dendrai-dashboard/
 │   ├── rail.jsx                    # Right-hand Live Register rail (pipeline, post-run)
 │   ├── cem.jsx                     # Controls Event Monitor panel
 │   ├── forecasts.jsx               # Forecasts panel (now a rail tab)
-│   ├── scenarios.jsx               # Scenarios + Grey Swan panel (now a rail tab)
+│   ├── scenarios.jsx               # Scenarios — Bear/Base/Bull, Grey Swan watchlist, breaking point, past crises (a rail tab)
 │   ├── flow.jsx                    # Risk Flow Sankey full panel
 │   ├── governance.jsx              # Governance Intelligence + Peer Benchmarking
 │   ├── config-screen.jsx           # Setup screen (config, schedule, investigation agent)
@@ -401,6 +438,10 @@ dendrai-dashboard/
 │       ├── claude_client.py        # Shared Claude client (model, caching, tool loop, cost)
 │       ├── ai_endpoints.py         # AI router — gate recs, narrative, persona, report
 │       ├── agent_tools.py          # Investigation agent tool surface (EDGAR/FRED/RSS/quant)
+│       ├── ai_jobs.py              # Async submit-and-poll for long AI calls
+│       ├── ai_batch.py             # Message Batches (half price) for background work
+│       ├── scenario_probability.py # Fitted Bear/Base/Bull probabilities
+│       ├── token_baseline.py       # 30-day spend by call label
 │       ├── peer_intel.py           # 10-K competitor extraction + EDGAR resolution
 │       ├── managed_agent_setup.py  # Managed Agents scheduled deployment (control plane)
 │       ├── db.py                   # Postgres persistence (incl. ai_analyses + migrations)
@@ -489,6 +530,12 @@ Place a `.env` file in `project/agentic-tools/` (copy `.env.example`). The bridg
 | `DATABASE_URL` | Postgres persistence | `postgresql://user:pass@host:port/db`. Unset = persistence disabled (app still runs). On Railway use the public proxy host (`…proxy.rlwy.net:PORT`) from outside Railway, or the internal host when deployed on Railway. The schema self-heals on startup (`db.init_db()` runs DDL + idempotent column migrations). |
 | `FRED_API_KEY` | FRED correlation analysis | Free key from [fred.stlouisfed.org/docs/api/api_key.html](https://fred.stlouisfed.org/docs/api/api_key.html). |
 | `DENDRAI_CLAUDE_MODEL` | — | Optional model override (default `claude-sonnet-4-6`). |
+| `DENDRAI_CLAUDE_FAST_MODEL` | Cheaper tier | Model for light tasks (default `claude-haiku-4-5`). |
+| `DENDRAI_DAILY_USER_BUDGET_USD` | Per-user daily AI spend cap | Default `0` = off. When set, a user who reaches it gets a clear message until 00:00 UTC. |
+| `DENDRAI_INVESTIGATE_CACHE_HOURS` | Investigation result cache | Default `12`. Repeat runs inside the window reuse the saved memo instead of calling Claude again. |
+| `DENDRAI_USE_BATCH_API` | Batch pricing for background sweeps | Default `1`. Background work nobody is waiting on (e.g. the map-detection sweep) uses the Message Batches API at half price. Set `0` to call synchronously. |
+| `DENDRAI_BATCH_POLL_INTERVAL_S` | Batch polling | Default `120`. A poll with no open batch is one database query and no API call. |
+| `DENDRAI_CACHE_MIN_CHARS` · `DENDRAI_TOOL_RESULT_MAX_CHARS` · `DENDRAI_DRAFT_EFFORT` | Token tuning | Prompt-cache minimum size (5000), cap on tool output kept in context (12000) and thinking effort for drafts (`medium`). |
 | `DENDRAI_MCP_URL` | Managed Agents tool access | Optional hosted MCP server URL for the scheduled cloud agent. |
 
 > **Secrets:** `.env` files are git-ignored — never commit real keys; the committed `.env.example` files are the templates.
@@ -507,6 +554,7 @@ DATABASE_URL=postgresql://… python integration_test.py
 `project/agentic-tools/tests/` is a pytest suite, split in two:
 
 - `test_pure_functions.py` — fast, DB-free unit tests for regex/parsing/formatting helpers (Rego code-fence stripping, control-ID extraction, RAG-band boundaries, digest delta math), including regression guards for bugs this codebase has actually hit in production (e.g. a `VARCHAR` column too narrow for a real value).
+- Feature tests live beside the code in `project/agentic-tools/` (e.g. `test_score_history.py` for annual/quarterly Z″ and M history and the peer endpoint, `test_panel_preferences.py` for panel-size preferences, `test_grey_swan_history.py` for likelihood history). The full suite runs with `python -m pytest -k "not integration"`.
 - `test_db_integration.py` — a pytest port of `integration_test.py`'s live-Postgres round-trip checks, `skip`ped automatically when `DATABASE_URL` isn't set.
 
 ```bash
