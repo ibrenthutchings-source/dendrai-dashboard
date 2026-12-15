@@ -194,9 +194,25 @@ def test_build_digest_payload_first_snapshot_no_prior():
     assert "first posture snapshot" in payload["headline"]
 
 
-def test_build_digest_payload_worsened():
-    from_row = _posture_row(1, 5.0, amber=4, green=4)
-    to_row = _posture_row(2, 5.8, red=1, amber=3, green=4)
+def _score_row(ref, score, rag):
+    return {"risk_ref": ref, "name": ref, "score": score, "rag": rag}
+
+
+def _patch_run_scores(monkeypatch, by_run):
+    """_build_digest_payload compares the per-risk scores of the two runs (only risks present
+    in both — see posture_compare.py), read via db.get_risk_scores_for_run. Serve them from a
+    dict so these stay database-free."""
+    import db
+    monkeypatch.setattr(db, "get_risk_scores_for_run", lambda run_id: by_run[run_id])
+
+
+def test_build_digest_payload_worsened(monkeypatch):
+    from_row = _posture_row(1, 4.5, amber=2, green=2)
+    to_row = _posture_row(2, 5.3, red=1, amber=1, green=2)
+    _patch_run_scores(monkeypatch, {
+        1: [_score_row("R1", 6.0, "A"), _score_row("R2", 6.0, "A"), _score_row("R3", 3.0, "G"), _score_row("R4", 3.0, "G")],
+        2: [_score_row("R1", 9.2, "R"), _score_row("R2", 6.0, "A"), _score_row("R3", 3.0, "G"), _score_row("R4", 3.0, "G")],
+    })
     payload = _build_digest_payload("ON", from_row, to_row)
     assert round(payload["avg_score_delta"], 2) == 0.80
     assert payload["red_delta"] == 1
@@ -205,21 +221,42 @@ def test_build_digest_payload_worsened():
     assert "worsened" in payload["headline"]
 
 
-def test_build_digest_payload_improved():
-    from_row = _posture_row(1, 6.0, red=1, amber=3, green=4)
-    to_row = _posture_row(2, 5.0, amber=4, green=4)
+def test_build_digest_payload_improved(monkeypatch):
+    from_row = _posture_row(1, 5.5, red=1, amber=1, green=2)
+    to_row = _posture_row(2, 4.5, amber=2, green=2)
+    _patch_run_scores(monkeypatch, {
+        1: [_score_row("R1", 10.0, "R"), _score_row("R2", 6.0, "A"), _score_row("R3", 3.0, "G"), _score_row("R4", 3.0, "G")],
+        2: [_score_row("R1", 6.0, "A"), _score_row("R2", 6.0, "A"), _score_row("R3", 3.0, "G"), _score_row("R4", 3.0, "G")],
+    })
     payload = _build_digest_payload("ON", from_row, to_row)
     assert round(payload["avg_score_delta"], 2) == -1.0
+    assert payload["red_delta"] == -1 and payload["amber_delta"] == 1
     assert "improved" in payload["headline"]
 
 
-def test_build_digest_payload_unchanged():
-    from_row = _posture_row(1, 5.0, amber=4, green=4)
-    to_row = _posture_row(2, 5.0, amber=4, green=4)
+def test_build_digest_payload_unchanged(monkeypatch):
+    from_row = _posture_row(1, 4.5, amber=2, green=2)
+    to_row = _posture_row(2, 4.5, amber=2, green=2)
+    same = [_score_row("R1", 6.0, "A"), _score_row("R2", 6.0, "A"), _score_row("R3", 3.0, "G"), _score_row("R4", 3.0, "G")]
+    _patch_run_scores(monkeypatch, {1: same, 2: list(same)})
     payload = _build_digest_payload("ON", from_row, to_row)
     assert payload["avg_score_delta"] == 0
     assert "unchanged" in payload["headline"]
     assert payload["red_delta"] == 0 and payload["amber_delta"] == 0 and payload["green_delta"] == 0
+
+
+def test_build_digest_payload_no_common_risks_is_not_comparable(monkeypatch):
+    """Whole-run totals used to read vanished risks as improvement; with nothing in common
+    there is no direction to report at all."""
+    from_row = _posture_row(1, 6.0, red=1, amber=1)
+    to_row = _posture_row(2, 3.0, green=2)
+    _patch_run_scores(monkeypatch, {
+        1: [_score_row("R1", 10.0, "R"), _score_row("R2", 6.0, "A")],
+        2: [_score_row("R8", 3.0, "G"), _score_row("R9", 3.0, "G")],
+    })
+    payload = _build_digest_payload("ON", from_row, to_row)
+    assert payload["avg_score_delta"] is None and payload["red_delta"] is None
+    assert "no risks in common" in payload["headline"]
 
 
 def test_digest_intervals_ordering():
