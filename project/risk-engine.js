@@ -774,6 +774,52 @@ window.RISK_ENGINE = (function () {
       'Interest rates stay high and borrowing becomes much more expensive',
       'Interest rates stay high or rise further. Our interest bill grows, refinancing costs far more than planned, and spending we had counted on has to be cut to keep within our loan terms.',
       ['The central bank signals further rate rises or no cuts', 'Our borrowing cost on new debt rises sharply', 'Debt due within 12 months is larger than our cash', 'A lender reviews our loan terms']));
+  // Cross-industry tail events, so the watchlist reflects the risk landscape of any public company, not one sector.
+  GREY_SWAN_UNIVERSAL.push(
+    mk(['TX-TRD', 'TX-REV', 'TX-REG'],
+      'New sanctions or trade restrictions cut off a key market or supplier',
+      'A government imposes sanctions, tariffs or an export ban that closes a market we sell into, or cuts off a supplier or material we rely on. Orders stop, goods are stuck at borders, and we cannot quickly replace the lost sales or supply.',
+      ['A government announces sanctions or tariffs that cover our products, customers or suppliers', 'Our lawyers say a share of our sales now needs a licence we may not get', 'Customers or suppliers in the affected country stop dealing with us', 'Shipments are held up at borders or banks refuse to process payments']),
+    mk(['TX-REV', 'TX-OPS'],
+      'A key customer or supplier fails or walks away',
+      'One of the few customers or suppliers we depend on goes bankrupt, switches to a competitor or stops delivering. A large part of our sales or supply disappears at once, and there is no ready replacement.',
+      ['A top customer or supplier warns about its own finances or delays payments', 'A large customer announces it is moving work in-house or to a rival', 'We find out that one supplier is the only source of a critical part', 'A credit agency downgrades a major counterparty']),
+    mk(['TX-REG', 'TX-LIQ'],
+      'A large lawsuit or product-liability ruling creates a huge liability',
+      'A court rules against us, or many claims are joined into one large case, such as a class action or a product-safety claim. Damages, legal costs and insurance gaps add up to far more than we have set aside, and the headlines hurt sales.',
+      ['A class action is certified or a judge refuses to dismiss a major case', 'Our insurers dispute or refuse to cover the claims', 'The number of claims against us grows quickly', 'A settlement demand is far larger than the amount we have set aside']),
+    mk(['TX-REG', 'TX-STR'],
+      'Antitrust action forces us to change or break up the business',
+      'Competition regulators win a case, or block a deal, that forces us to change how we sell, drop products or sell parts of the business. Growth plans stall and management time goes into the fight.',
+      ['A competition regulator opens a formal case or sends a statement of objections', 'A planned acquisition is challenged or extended for a second review', 'Rivals and customers file complaints with regulators', 'Officials publicly call for the company to be broken up']),
+    mk(['TX-STR', 'TX-REV'],
+      'A new technology or rival makes our main product far less valuable',
+      'A new technology, a low-cost entrant or a shift in what customers want makes our main product look dated. Customers switch faster than we can respond, prices fall and the sales we planned on do not arrive.',
+      ['A rival launches a cheaper or clearly better product', 'Our market share falls for two quarters in a row', 'Customers start asking for the new alternative in tenders', 'We have to cut prices to hold on to major accounts']),
+    mk(['TX-GOV', 'TX-FRQ', 'TX-REG'],
+      'Fraud allegations from a short-seller or whistleblower hit our share price and credit',
+      'A short-seller report or a whistleblower accuses us of misleading investors. The share price drops, regulators ask questions, lenders and customers ask for reassurance, and management has to spend months answering.',
+      ['A short-seller publishes a detailed report about our accounts or sales', 'A whistleblower files a complaint with a regulator', 'The SEC or DOJ requests documents', 'The audit committee is asked to review the claims']),
+    mk(['TX-GOV', 'TX-STR'],
+      'Sudden loss of the CEO or other key leaders in the middle of a crisis',
+      'The chief executive or another key leader leaves suddenly, through scandal, illness or a dispute with the board. There is no ready successor, decisions stall, and investors and partners lose confidence.',
+      ['The CEO or CFO is named in an investigation or lawsuit', 'Several senior leaders leave within a short period', 'The board announces a search without naming an interim leader', 'Key customers or partners ask who is now in charge']),
+    mk(['TX-OPS', 'TX-REV'],
+      'A severe storm, flood, fire or other disaster hits our main sites or suppliers',
+      'A natural disaster or extreme weather event shuts a major site, port or supplier region for weeks. We cannot make or ship products, costs rise and insurance covers only part of the loss.',
+      ['Extreme-weather warnings for the areas where our main sites or suppliers are', 'Insurers raise prices or cut cover for those areas', 'A supplier in a high-risk area has no backup site', 'Inspections find overdue flood, fire or heat protection work']));
+  GREY_SWAN_EVENTS['Semiconductors'].push(mk(['TX-TRD', 'TX-OPS'],
+    'China retaliates by restricting materials and customers we rely on',
+    'In response to US export controls, China restricts exports of critical materials such as gallium, germanium and rare earths, or opens probes into our business. Production costs jump, some customers are barred from buying our products, and there is no fast alternative source.',
+    ['China announces export licences for critical minerals or materials', 'Chinese regulators open an antitrust or security probe into us or our customers', 'Prices of the materials rise sharply and lead times lengthen', 'Customers in China shift orders to local chip makers']));
+  GREY_SWAN_EVENTS['Financial Services'].push(mk(['TX-LIQ', 'TX-CAP'],
+    'Depositors or funders pull money out much faster than planned',
+    'Worry about the bank, or about banks in general, spreads quickly. Depositors and short-term funders withdraw money in days, we have to sell assets at a loss, and the funding we count on dries up faster than our plans assume.',
+    ['Deposits fall for several weeks in a row', 'Uninsured deposits make up a large share of the total', 'Our share price falls sharply and funding costs rise', 'A similar bank fails and the news spreads on social media']));
+  GREY_SWAN_EVENTS['Energy & Resources'].push(mk(['TX-REG', 'TX-REV'],
+    'New climate rules or a shift away from fossil fuels leave our assets worth far less',
+    'Stricter emission rules, carbon prices or a faster switch away from fossil fuels make some of our reserves and plants uneconomic. We have to write them down and fund the clean-up, and lenders and investors pull back.',
+    ['A new emissions or methane rule is proposed or finalised', 'Large buyers or lenders announce they will stop backing our type of asset', 'The price of carbon or of alternatives moves against us', 'Auditors ask how we have tested the value of our reserves and plants']));
 
   // How each tail event is scored beyond the risk register:
   //   kw    - words that, when found in filings / allegations / news / regulatory feeds, point to this event
@@ -801,6 +847,17 @@ window.RISK_ENGINE = (function () {
     'Restatement and auditor resignation destroy trust in our reports':       { kw: /restat|material weakness|auditor|non-?reliance|item 4\.0[12]|\bnt 10|late filing|sec comment|internal control|accounting/i, macro: 0.1, sev: 0.25, vuln: 'reporting' },
     'A recession cuts customer spending across the whole economy':            { kw: /recession|slowdown|contraction|layoff|unemployment|consumer (spending|confidence)|\bgdp\b|\bpmi\b/i, macro: 1.0, sev: 0.30, vuln: 'demand' },
     'Interest rates stay high and borrowing becomes much more expensive':     { kw: /interest rate|rate hike|higher for longer|yield|inflation|borrowing cost|\bfed\b/i, macro: 0.8, sev: 0.24, vuln: 'funding' },
+    'New sanctions or trade restrictions cut off a key market or supplier':   { kw: /sanction|tariff|embargo|export (control|ban|restrict)|entity list|trade war|retaliat|china|russia|licen[cs]e/i, macro: 0.2, sev: 0.30, vuln: 'demand' },
+    'A key customer or supplier fails or walks away':                         { kw: /customer concentration|major customer|largest customer|sole.source|single.source|bankrupt|insolven|supplier (fail|default)|going concern/i, macro: 0.3, sev: 0.28, vuln: 'demand' },
+    'A large lawsuit or product-liability ruling creates a huge liability':   { kw: /class action|litigation|lawsuit|verdict|product liability|mass tort|settlement|damages|plaintiff/i, macro: 0.1, sev: 0.24, vuln: 'funding' },
+    'Antitrust action forces us to change or break up the business':          { kw: /antitrust|monopol|\bftc\b|\bdoj\b|competition (authority|commission|law)|merger (block|challenge)|divest/i, macro: 0.1, sev: 0.25, vuln: null },
+    'A new technology or rival makes our main product far less valuable':     { kw: /disrupt|obsolet|substitut|generative ai|new entrant|market share|price war|commoditi/i, macro: 0.2, sev: 0.30, vuln: 'demand' },
+    'Fraud allegations from a short-seller or whistleblower hit our share price and credit': { kw: /short.?seller|whistleblow|fraud|allegation|hindenburg|muddy waters|qui tam|misleading investors/i, macro: 0.1, sev: 0.24, vuln: 'reporting' },
+    'Sudden loss of the CEO or other key leaders in the middle of a crisis':  { kw: /ceo (resign|depart|step|exit)|chief executive|succession|key person|executive departure|cfo (resign|depart)|leadership change/i, macro: 0.1, sev: 0.22, vuln: null },
+    'A severe storm, flood, fire or other disaster hits our main sites or suppliers': { kw: /hurricane|flood|earthquake|wildfire|drought|typhoon|heat wave|climate|natural disaster|extreme weather/i, macro: 0.1, sev: 0.26, vuln: 'supply' },
+    'China retaliates by restricting materials and customers we rely on':     { kw: /rare earth|gallium|germanium|critical (mineral|material)|retaliat|china.{0,30}(probe|ban|restrict)|unreliable entity|export licen/i, macro: 0.2, sev: 0.33, vuln: 'supply' },
+    'Depositors or funders pull money out much faster than planned':          { kw: /deposit (outflow|flight|run)|bank run|uninsured|funding (stress|pressure)|liquidity coverage|\bfdic\b|outflow/i, macro: 0.6, sev: 0.30, vuln: 'funding' },
+    'New climate rules or a shift away from fossil fuels leave our assets worth far less': { kw: /carbon|emission|methane|stranded|energy transition|climate (rule|regulation)|\besg\b|impairment/i, macro: 0.2, sev: 0.30, vuln: 'funding' },
   };
   const GS_DEFAULT_META = { kw: null, macro: 0.3, sev: 0.30, vuln: null };
 
@@ -829,7 +886,8 @@ window.RISK_ENGINE = (function () {
   }
 
   // ── Build Grey Swan ─────────────────────────────────────────
-  function buildGreySwan(risks, ratios, ticker, industry, ctx) {
+  function buildGreySwan(risks, ratios, ticker, industry, ctx, opts) {
+    opts = opts || {};
     // The tail event is chosen, and sized, from everything the loop knows about THIS company:
     //   1. register evidence (adverse evidence points in the categories the event would hit)
     //   2. filings / allegations / enforcement text anywhere in the register matching the event's keywords
@@ -904,7 +962,8 @@ window.RISK_ENGINE = (function () {
     }).sort((a, b) => (b.total - a.total) || (b.top - a.top) || (a.order - b.order));
 
     const defaultEv = sectorEvents[0];
-    const pick = ranked[0].total > 0 ? ranked[0]
+    const forced = opts.eventName ? ranked.find(x => x.ev.name === opts.eventName) : null;
+    const pick = forced ? forced : ranked[0].total > 0 ? ranked[0]
       : { ...ranked.find(x => x.ev === defaultEv), linked: [], total: 0, regPts: 0, kwPts: 0, sigPts: 0, macroPts: 0, vul: { pts: 0, why: [] }, factors: [] };
     const event = pick.ev;
     const meta = pick.meta || GS_DEFAULT_META;
@@ -964,7 +1023,7 @@ window.RISK_ENGINE = (function () {
     const factorKinds = ['Risk register', 'Filings & allegations', 'Regulatory & news', 'Economy', 'Company', 'Sector'];
     const factors = factorKinds.map(k => ({ kind: k, items: pick.factors.filter(f => f.kind === k) })).filter(g => g.items.length);
 
-    return {
+    const out = {
       id: 'grey-swan-gs',
       name: event.name,
       risk_id: anchor.id, risk_name: anchor.name,
@@ -1029,6 +1088,15 @@ window.RISK_ENGINE = (function () {
           action:'Put a formal recovery plan in place, update investors and work with regulators' },
       ],
     };
+    // Watchlist: the next-best events for THIS company (evidence-backed first, then sector staples),
+    // each with its own full 90-day cascade, so the reader can compare and switch between them.
+    if (!opts.eventName) {
+      const others = ranked.filter(x => x.ev !== event);
+      let alts = others.filter(x => x.total > 0).slice(0, 4);
+      if (alts.length < 2) alts = alts.concat(others.filter(x => !alts.includes(x) && sectorEvents.includes(x.ev)).slice(0, 2 - alts.length));
+      out.alternatives = alts.map(x => buildGreySwan(risks, ratios, ticker, industry, ctx, { eventName: x.ev.name }));
+    }
+    return out;
   }
 
   // ── Build Reverse Stress Test ────────────────────────────────
@@ -2061,7 +2129,7 @@ window.RISK_ENGINE = (function () {
       closure: buildClosure(risks), loop: buildLoop(risks),
       riskFlow: buildRiskFlow(risks, industry, maps),
       personas: buildPersonas(risks, ticker),
-      greySwan: applyFittedEvents(buildGreySwan(risks, ratios, ticker, industry, ctx), ctx?.events),
+      greySwan: (() => { const g = applyFittedEvents(buildGreySwan(risks, ratios, ticker, industry, ctx), ctx?.events); if (g && g.alternatives) g.alternatives.forEach(a => applyFittedEvents(a, ctx?.events)); return g; })(),
       eventProbabilities: ctx?.events || null,
       swanContext: ctx,
       reverseStress: buildReverseStressTest(risks, ratios, ticker, industry),

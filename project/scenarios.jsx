@@ -86,7 +86,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         ))}
       </div>
 
-      {greySwan && <div data-scen-id="grey-swan"><GreySwanCard data={greySwan} ticker={ticker}/></div>}
+      {greySwan && <div data-scen-id="grey-swan"><GreySwanWatchlist key={`${ticker}-${greySwan.as_of}`} data={greySwan} ticker={ticker}/></div>}
       {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
       {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
       {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs}/></div>}
@@ -499,7 +499,7 @@ function GsLikelihood({ data, ticker }) {
     trendLine = "Different event from the last run";
     trendSub = `Last run assessed “${t.last.event_name}” at ${gsPct(t.last.probability_pct)}, so the two are not compared.`;
   } else if (t.kind === "unavailable") {
-    trendSub = "Trend unavailable (no saved run history).";
+    trendSub = ticker ? "Trend unavailable (no saved run history)." : "Trend is tracked for the lead event only.";
   }
 
   return (
@@ -523,6 +523,41 @@ function GsLikelihood({ data, ticker }) {
           {t.series && t.series.length > 1 && <GsSpark series={t.series} color={col === "var(--ink-2)" ? "var(--ink-3)" : col}/>}
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------- GREY SWAN WATCHLIST: the lead event plus the next-most-likely ones, click to switch ----------
+function GreySwanWatchlist({ data, ticker }) {
+  const alts = Array.isArray(data.alternatives) ? data.alternatives : [];
+  const items = [data, ...alts];
+  const [sel, setSel] = React.useState(0);
+  const cur = items[Math.min(sel, items.length - 1)];
+  const sales = d => d.peak_impact_m > 0 ? window.fmtMoneyM(d.peak_impact_m) : `~${Math.abs(d.revenue_impact_pct)}% of a year`;
+  return (
+    <div>
+      {items.length > 1 && (
+        <div className="gs-watch">
+          <div className="gs-watch-head">
+            <span className="gs-watch-title">Other events that could cascade within 90 days</span>
+            <span className="gs-watch-sub">Ranked by how strongly this company's filings, news, risk register and numbers point to each. Select one to see its 90-day path.</span>
+          </div>
+          <div className="gs-watch-rows" role="tablist">
+            <div className="gs-watch-row gs-watch-cols" aria-hidden="true">
+              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Sales at risk</span>
+            </div>
+            {items.map((it, i) => (
+              <button key={it.name} role="tab" aria-selected={i === sel} className={"gs-watch-row" + (i === sel ? " on" : "")} onClick={() => setSel(i)}>
+                <span className="gs-watch-name">{i === 0 && <span className="gs-watch-lead">Most likely</span>}{it.name}</span>
+                <span className="mono">{gsPct(it.probability_pct)}</span>
+                <span className="mono">{it.ending_score.toFixed(1)}</span>
+                <span className="mono">{sales(it)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <GreySwanCard key={cur.name} data={cur} ticker={cur === data ? ticker : undefined}/>
     </div>
   );
 }
