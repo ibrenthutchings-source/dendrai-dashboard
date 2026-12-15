@@ -3403,6 +3403,7 @@ function App() {
               historicalAnalogs={hasRun ? profile.historicalAnalogs : null}
               governanceScenario={hasRun ? profile.governanceScenario : null}
               eventProbabilities={hasRun ? profile.eventProbabilities : null}
+              risks={output.s2?.risks || (hasRun ? profile.risks : null)}
               ticker={cfg.ticker || ""} />
           </div>
           </ScreenAccessGate>

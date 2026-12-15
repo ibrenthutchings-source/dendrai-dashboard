@@ -2,8 +2,30 @@
    Scenarios panel — Bear / Base / Bull stress test
    ============================================================ */
 
-function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker }) {
+// Risk codes like TX-FRQ mean nothing to a reader. Build a code → plain-name lookup from the
+// run's risk list and use it to rewrite codes in scenario text (also fixes older saved runs).
+function riskNameLookup(risks) {
+  const m = {};
+  (risks || []).forEach(r => { if (r && r.id) m[String(r.id).toUpperCase()] = String(r.name || r.id).split("—")[0].trim(); });
+  return m;
+}
+function plainRiskText(text, lookup) {
+  if (typeof text !== "string" || !text) return text;
+  // Find a parenthesised run of codes, e.g. "(TX-FRQ, TX-GOV, SGB01C, SGG01C)", and swap in names.
+  return text.replace(/\(([^()]*)\)/g, (whole, inner) => {
+    const parts = inner.split(/\s*,\s*|\s+and\s+/).map(s => s.trim()).filter(Boolean);
+    if (!parts.length || !parts.every(p => /^[A-Z]{2,4}-?[A-Z0-9]{2,5}$/.test(p))) return whole;
+    const known = [...new Set(parts.map(p => lookup[p]).filter(Boolean))];
+    const unknown = parts.filter(p => !lookup[p]).length;
+    const all = known.concat(unknown ? [`${unknown} other${unknown > 1 ? "s" : ""}`] : []);
+    return all.length > 1 ? `(${all.slice(0, -1).join(", ")} and ${all[all.length - 1]})` : `(${all[0]})`;
+  });
+}
+
+function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker, risks }) {
   const [off, setOff] = React.useState({}); // scenarios the user has un-ticked for print / download
+  const nameOf = React.useMemo(() => riskNameLookup(risks), [risks]);
+  const plainName = k => nameOf[String(k).toUpperCase()] || k;
   if (!scenarios) return <Empty>Run the risk loop to fill in these scenarios. Once the most likely case is set, the Bear (worse) and Bull (better) cases are built automatically from economic indicators.</Empty>;
   const exportItems = [
     ...scenarios.map(sc => ({ id: sc.id, label: { bear: "Bear", base: "Base", bull: "Bull" }[sc.id] || String(sc.id).toUpperCase() })),
@@ -36,7 +58,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
               </span>
             </div>
             <div className="scen-name">{sc.name}</div>
-            <div className="scen-desc">{sc.description}</div>
+            <div className="scen-desc">{plainRiskText(sc.description, nameOf)}</div>
 
             <div className="scen-metrics">
               <ScenM l="Sales change"     v={`${sc.revenue_impact_pct > 0 ? "+" : ""}${sc.revenue_impact_pct}%`}/>
@@ -59,7 +81,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
               <div className="scen-pills">
                 {(sc.red_risks || sc.kris_red).length === 0
                   ? <span className="scen-pill">None — no risk reaches the highest level</span>
-                  : (sc.red_risks || sc.kris_red).map(k => <span key={k} className="scen-pill red">{k}</span>)}
+                  : (sc.red_risks || sc.kris_red).map(k => <span key={k} className="scen-pill red" title={nameOf[String(k).toUpperCase()] ? `Risk code ${k}` : undefined}>{plainName(k)}</span>)}
               </div>
             </div>
 
