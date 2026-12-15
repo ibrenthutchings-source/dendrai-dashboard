@@ -2791,6 +2791,7 @@ function App() {
         entityTicker={profile.entity.ticker}
         aiChatLabel={aiChatCfg.buttonLabel || "Ask Claude"}
         chatOpen={chatOpen}
+        onOpenMissionControl={() => navigateToScreen("config")}
         onChatToggle={() => setChatOpen(v => !v)} />
 
 
@@ -4002,7 +4003,7 @@ function CommandPalette({ open, onClose, onNavigate }) {
 
 // ---- Header ----
 function Header({ cfg, liveMode, mcpMode, livefacts, running, hasRun, entityName, entityTicker,
-                  aiChatLabel, chatOpen, onChatToggle }) {
+                  aiChatLabel, chatOpen, onChatToggle, onOpenMissionControl }) {
   const auth = window.useAuth ? window.useAuth() : null;
   const DendraiMark = window.DendraiMark;
   const DendraiWordmark = window.DendraiWordmark;
@@ -4044,7 +4045,12 @@ function Header({ cfg, liveMode, mcpMode, livefacts, running, hasRun, entityName
         <div className="hdr-name"><DendraiWordmark size={14}/> <span className="hdr-subname">Intelligenza™</span></div>
       </div>
       <div className="hdr-sep" />
-      <div className="hdr-ctx">
+      <div className={"hdr-ctx" + (onOpenMissionControl ? " hdr-ctx-link" : "")}
+           role={onOpenMissionControl ? "link" : undefined}
+           tabIndex={onOpenMissionControl ? 0 : undefined}
+           title={onOpenMissionControl ? "Open Mission Control to change the company or focus" : undefined}
+           onClick={onOpenMissionControl}
+           onKeyDown={onOpenMissionControl ? (e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenMissionControl(); } }) : undefined}>
         <span className="hdr-ctx-tkr">{cfg.ticker}</span>
         <span className="muted">·</span>
         {(() => {

@@ -396,6 +396,9 @@ a { color: inherit; text-decoration: none; }
   border-radius: var(--r-2);
   font-size: 12px;
 }
+.hdr-ctx-link { cursor: pointer; transition: border-color .12s, background .12s; }
+.hdr-ctx-link:hover { border-color: var(--acc); background: var(--surface); }
+.hdr-ctx-link:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .hdr-ctx-tkr {
   font-family: "Geist Mono", monospace;
   font-weight: 500;
