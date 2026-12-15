@@ -1531,7 +1531,7 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
   background: linear-gradient(180deg, var(--green) 0%, var(--amber) 50%, var(--red) 100%);
 }
 .gs-head {
-  display: grid; grid-template-columns: 1fr 280px; gap: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px;
   align-items: start; padding-bottom: 14px; border-bottom: 1px solid var(--line);
 }
 .gs-head-l { min-width: 0; }
@@ -1553,7 +1553,7 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .gs-desc {
   font-size: 12px; color: var(--ink-2); line-height: 1.55;
 }
-.gs-head-r { display: flex; justify-content: flex-end; align-items: stretch; gap: 12px; }
+.gs-head-r { display: flex; justify-content: flex-end; align-items: stretch; gap: 12px; flex-shrink: 0; }
 .gs-arc, .gs-risk {
   display: flex; align-items: center;
   background: var(--surface-2); border: 1px solid var(--line);
