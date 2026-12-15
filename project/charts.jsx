@@ -915,8 +915,15 @@ function ScoreZoneBar({ kind, value, peers = [], ticker, cuts, history }) {
   const company = ticker || "This company";
 
   const zone = zoneOf(value);
-  const peerList = (peers || []).filter(p => Number.isFinite(p[cfg.peerKey]))
-    .map(p => ({ t: p.ticker || p.name || p.company_name || "?", v: p[cfg.peerKey] }));
+  // One entry per peer: the same company can arrive from the automatic peer set and from the user's
+  // compare list. The later entry wins (the compare list is a full analysis), and the company itself is never its own peer.
+  const peerMap = new Map();
+  (peers || []).filter(p => Number.isFinite(p[cfg.peerKey])).forEach(p => {
+    const t = p.ticker || p.name || p.company_name || "?";
+    if (ticker && String(t).toUpperCase() === String(ticker).toUpperCase()) return;
+    peerMap.set(String(t).toUpperCase(), { t, v: p[cfg.peerKey] });
+  });
+  const peerList = [...peerMap.values()];
   const saferFirst = (a, b) => cfg.higherIsSafer ? b.v - a.v : a.v - b.v;
 
   // Plain-English cushion: how far inside the zone, or how far from the neighbouring zones, in score points
