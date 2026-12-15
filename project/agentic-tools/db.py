@@ -6989,6 +6989,33 @@ def get_posture_trend(ticker: str, limit: int = 20) -> list:
     return _run(_do) or []
 
 
+def get_fraud_distress_history(ticker: str, limit: int = 8) -> list:
+    """Beneish M and Altman Z'' for a ticker's last completed runs, oldest first — behind the
+    score-over-time strip under the Fraud & Distress gauges."""
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT r.id, r.run_at, m.m_score, z.z_score
+                    FROM (SELECT id, run_at FROM risk_loop_runs
+                          WHERE ticker = %s AND completed = TRUE
+                          ORDER BY run_at DESC LIMIT %s) r
+                    LEFT JOIN beneish_mscores m ON m.run_id = r.id
+                    LEFT JOIN altman_zscores  z ON z.run_id = r.id
+                    ORDER BY r.run_at ASC
+                    """,
+                    (ticker.upper(), limit),
+                )
+                return [
+                    {"run_id": r[0], "run_at": r[1].isoformat() if r[1] else None,
+                     "m_score": float(r[2]) if r[2] is not None else None,
+                     "z_score": float(r[3]) if r[3] is not None else None}
+                    for r in cur.fetchall()
+                ]
+    return _run(_do) or []
+
+
 def get_last_digest(user_id: int, ticker: str) -> Optional[dict]:
     """Most recent digest notification (any read state) for this user+ticker."""
     def _do():

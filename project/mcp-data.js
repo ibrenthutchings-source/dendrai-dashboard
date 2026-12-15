@@ -438,6 +438,11 @@ window.MCP = (function () {
     return _get(`/history/grey-swan-probability/${encodeURIComponent(ticker)}`);
   }
 
+  /** Past Beneish M / Altman Z'' values (oldest first): { history: [{run_id, run_at, m_score, z_score}] }. */
+  async function fetchFraudDistressHistory(ticker) {
+    return _get(`/history/runs/${encodeURIComponent(ticker)}/fraud-distress-trend`);
+  }
+
   /** Per-risk score history over prior completed runs: { risks: {risk_ref: [{score,run_at}]} }. */
   async function fetchRiskHistory(ticker) {
     return _get(`/history/runs/${encodeURIComponent(ticker)}/risk-trend?limit=5`);
@@ -1387,6 +1392,7 @@ window.MCP = (function () {
     fetchNotifications, markNotificationsRead, replayApi,
     fetchRiskHistory,
     fetchGreySwanHistory,
+    fetchFraudDistressHistory,
     withRunHistory,
     fetchRiskFactorChanges,
     fetchAllegations,

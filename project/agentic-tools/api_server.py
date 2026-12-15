@@ -3158,6 +3158,14 @@ def history_risk_trend(ticker: str, limit: int = Query(default=5, ge=1, le=20)):
     return {"ticker": ticker.upper(), "risks": db.get_risk_score_history(ticker, limit=limit)}
 
 
+@app.get("/history/runs/{ticker}/fraud-distress-trend")
+def history_fraud_distress_trend(ticker: str, limit: int = Query(default=8, ge=1, le=30)):
+    """Beneish M and Altman Z'' from a ticker's last completed runs, oldest first."""
+    if not db.is_available():
+        raise HTTPException(status_code=503, detail="Database not configured (DATABASE_URL not set)")
+    return {"ticker": ticker.upper(), "history": db.get_fraud_distress_history(ticker, limit)}
+
+
 @app.get("/history/runs/{ticker}/{run_id}")
 def history_run_detail(ticker: str, run_id: int):
     """Full detail for a single run including risk scores and Beneish M-Score."""
