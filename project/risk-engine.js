@@ -69,6 +69,7 @@ window.RISK_ENGINE = (function () {
     'Liquidity':           5,
     'Governance':          3,
     'Audit Oversight':     4,
+    'Technology':          3,
   };
 
   // ── SIC → Industry ─────────────────────────────────────────
@@ -351,6 +352,12 @@ window.RISK_ENGINE = (function () {
       mapFinding: 'Recent leadership departures or interim appointments are not matched to a succession and control-ownership plan',
       mapAction: 'Document succession cover for key roles and reassign control ownership held by departed officers',
       mapOwner: 'Board / Chief Human Resources Officer', mapSuccessCriteria: 'Succession plan approved; control owners re-assigned within 30 days of a departure', reductionPct: 8 },
+    { id: 'TX-3PR', name: 'Third-Party & Technology Dependency', category: 'Technology',
+      obj: 'Assess dependence on critical third parties, cloud / outsourced services, legacy systems and AI, and the oversight and exit plans around them',
+      controls: ['3PR-1701 Critical-vendor inventory and tiering', '3PR-1705 Third-party SOC report review and exit / concentration plan', '3PR-1710 AI and model inventory with owner and review'],
+      mapFinding: 'Critical third-party and technology dependencies are not matched to oversight, resilience and exit plans',
+      mapAction: 'Tier critical vendors, review their assurance reports, and document concentration and exit plans',
+      mapOwner: 'Chief Information Officer / Chief Procurement Officer', mapSuccessCriteria: 'All critical vendors tiered with current assurance and an exit plan', reductionPct: 8 },
   ];
   const CATALOG_BY_ID = Object.fromEntries(CATALOG.map(c => [c.id, c]));
 

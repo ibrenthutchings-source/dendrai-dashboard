@@ -34,6 +34,7 @@ export const INTAKE_MILESTONES = [
   { id: "comment", label: "SEC comment letters" },
   { id: "rfc",   label: "Item 1A / 9A changes" },
   { id: "alleg", label: "Allegations & enforcement" },
+  { id: "mkt",   label: "Insider trades & 13D" },
   { id: "peers", label: "SIC peers" },
 ];
 

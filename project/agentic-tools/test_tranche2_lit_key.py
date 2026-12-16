@@ -13,7 +13,7 @@ def _row(res, tid):
 # ── taxonomy ────────────────────────────────────────────────────────────────
 def test_new_categories_exist_have_impact_and_are_appended():
     ids = rt.TAXONOMY_IDS
-    assert ids[-2:] == ["TX-LIT", "TX-KEY"] and ids.index("TX-TRD") == 13   # existing order untouched
+    assert ids[14:16] == ["TX-LIT", "TX-KEY"] and ids.index("TX-TRD") == 13   # existing order untouched
     res = rt.score_taxonomy({})
     assert _row(res, "TX-LIT")["impact"] == 3 and _row(res, "TX-KEY")["impact"] == 3
     assert not _row(res, "TX-LIT")["assessed"] and not _row(res, "TX-KEY")["assessed"]

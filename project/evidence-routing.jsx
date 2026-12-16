@@ -73,7 +73,7 @@ function detailLine(item, d) {
 const TX_SHORT = { "TX-FRQ": "Financial Reporting", "TX-LIQ": "Liquidity", "TX-PRF": "Profitability", "TX-REV": "Revenue",
   "TX-CAP": "Capital Structure", "TX-CYB": "Cybersecurity", "TX-GOV": "Governance", "TX-AUD": "Audit Oversight",
   "TX-REG": "Regulatory & Legal", "TX-OPS": "Operations", "TX-STR": "Strategic", "TX-MAC": "Macro", "TX-ESG": "ESG", "TX-TRD": "Trade & Sanctions",
-  "TX-LIT": "Litigation & Contingencies", "TX-KEY": "Key-Person & Succession" };
+  "TX-LIT": "Litigation & Contingencies", "TX-KEY": "Key-Person & Succession", "TX-3PR": "Third-Party & Technology" };
 const ALLEG_STATUS = { alleged: ["Alleged", "amber"], under_investigation: ["Under investigation", "amber"],
   disclosed: ["Disclosed by company", "red"], adjudicated: ["Adjudicated / resolved", "red"], closed: ["Closed / cleared", "grey"] };
 const ALLEG_REL = { primary: "primary source", press: "major press", low: "unverified source" };

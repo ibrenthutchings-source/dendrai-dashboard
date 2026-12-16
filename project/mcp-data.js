@@ -375,6 +375,11 @@ window.MCP = (function () {
     return _post('/edgar/comment-letters', { ticker });
   }
 
+  /** Form 4 insider trades + Schedule 13D activism (market_signals_intel.py). */
+  async function fetchMarketSignals(ticker) {
+    return _post('/edgar/market-signals', { ticker });
+  }
+
   /** Allegations / investigations / enforcement with stated impact per risk (allegation_intel.py). */
   async function fetchAllegations(ticker) {
     return _post('/edgar/allegations', { ticker });
@@ -431,6 +436,7 @@ window.MCP = (function () {
       fetchCommentLetters:      answer('comments', 'SEC comment letters'),
       fetchRiskFactorChanges:   answer('rf_changes', '10-K Item 1A changes'),
       fetchAllegations:         answer('allegations', 'Allegations & enforcement'),
+      fetchMarketSignals:       answer('market_signals', 'Insider trades & 13D activism'),
       fetchPeerBenchmarks:      answer('peers', 'SIC peers'),
       ingestRssFeeds:           answer('compliance_rss', 'Compliance RSS feeds'),
     });
@@ -1411,6 +1417,7 @@ window.MCP = (function () {
     withRunHistory,
     fetchRiskFactorChanges,
     fetchAllegations,
+    fetchMarketSignals,
     // AI-augmented (#1–#4b)
     aiEnabled,
     aiGate1Recommend,

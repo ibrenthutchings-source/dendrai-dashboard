@@ -151,6 +151,14 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-LIT", 0.5, "contingent", "Fines, settlements and costs of responding are a contingent liability"),
         ],
     },
+    "third_party_incident": {
+        "label": "Vendor / service-provider / supply-chain technology incident",
+        "routes": [
+            ("TX-3PR", 1.5, "direct", "A critical third party or shared platform failed or was compromised"),
+            ("TX-CYB", 0.8, "contingent", "Data or systems may be exposed through the provider"),
+            ("TX-OPS", 0.6, "contingent", "Service disruption from a dependency the company does not control"),
+        ],
+    },
     "transaction": {
         "label": "Material transaction (8-K Item 8.01)",
         "routes": [
@@ -246,6 +254,11 @@ _WHISTLE = re.compile(r"whistleblow\w*|accounting fraud|financial fraud|securiti
 _AUDIT_BOILER = re.compile(r"assessing the risk that a material weakness exists|our audits? (?:of|included)|"
                            r"we conducted our audit|a material weakness is a deficiency, or a combination", re.I)
 
+_THIRD_PARTY = re.compile(r"(?:outage|breach|compromis\w+|cyber-?attack|ransomware|incident|disruption|failure|hack\w*)[^.]{0,90}"
+                          r"(?:third[- ]party|vendor|service provider|supplier|cloud provider|managed service|software provider)|"
+                          r"(?:third[- ]party|vendor|service provider|supplier|cloud provider|managed service|software provider)[^.]{0,90}"
+                          r"(?:outage|breach|compromis\w+|cyber-?attack|ransomware|incident|disruption|failure|hack\w*)", re.I)
+
 _NON_RELIANCE = re.compile(r"(?:should|can|could)? ?no longer be relied (?:up)?on|non-?reliance", re.I)
 _INTERNAL_INV = re.compile(r"independent (?:members of the board|investigation|directors)|investigation overseen by|"
                            r"special committee|retained outside counsel|tone at the top|"
@@ -288,7 +301,7 @@ def _sentences(text: str) -> list[str]:
 _TRIGGER = {"control_weakness": _CONTROL, "export_violation": _TRADE, "undisclosed_arrangement": _SECRET,
             "corruption": _CORRUPT, "antitrust": _ANTITRUST_ACT, "securities_litigation": _SECLIT, "whistleblower_fraud": _WHISTLE,
             "government_investigation": _GOVINV, "icfr_non_reliance": _NON_RELIANCE,
-            "internal_investigation": _INTERNAL_INV, "transaction": _ACQ}
+            "internal_investigation": _INTERNAL_INV, "third_party_incident": _THIRD_PARTY, "transaction": _ACQ}
 
 
 def focus(sentence: str, atype: str, width: int = 300) -> str:
@@ -340,6 +353,8 @@ def classify_sentence(s: str, *, allow_hypothetical: bool = False) -> list[str]:
         out.append("whistleblower_fraud")
     if _NON_RELIANCE.search(s) and re.search(r"internal control|\bICFR\b|disclosure controls|auditor|accounting firm|financial statements", s, re.I):
         out.append("icfr_non_reliance")
+    if _THIRD_PARTY.search(s) and re.search(r"\b(affected|impacted|disrupted|experienced|occurred|suffered|caused|compromised|notified|reported|resulted)\b", s, re.I):
+        out.append("third_party_incident")
     if _INTERNAL_INV.search(s) and re.search(r"investigat|review|retained|oversight|violat|failed", s, re.I):
         out.append("internal_investigation")
     return out

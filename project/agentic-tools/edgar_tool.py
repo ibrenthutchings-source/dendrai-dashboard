@@ -570,6 +570,18 @@ def fetch_filing_text(cik: str, filing: dict) -> str:
     return raw
 
 
+def fetch_filing_raw(cik: str, filing: dict) -> str:
+    """The filing's primary document as served (e.g. a Form 4's raw XML), '' on failure.
+    Form 4 lists an XSL-rendered path ('xslF345X05/doc.xml'); the raw XML is the bare file name."""
+    acc, primary = filing.get("accession_number"), filing.get("primary_document")
+    if not acc or not primary:
+        return ""
+    cik = filing.get("cik") or cik
+    url = f"{EDGAR_BASE}/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/{primary.split('/')[-1]}"
+    r = _get_safe(url)
+    return r.text if r is not None else ""
+
+
 # ── XBRL financial data ────────────────────────────────────────────────────────
 
 def _has_annual_facts(result: dict) -> bool:

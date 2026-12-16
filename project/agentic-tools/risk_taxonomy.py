@@ -56,6 +56,10 @@ TAXONOMY: list[dict] = [
     # RSS routing (3-id cap) and stored runs are unchanged.
     {"id": "TX-LIT", "name": "Litigation & Contingent Liabilities",     "category": "Legal"},
     {"id": "TX-KEY", "name": "Key-Person & Succession",                 "category": "Governance"},
+    # Tranche 3: dependence on third parties and technology (cloud, outsourced services, legacy
+    # systems, AI). Public-source evidence only; the tenant's own vendor / AI registers are
+    # internal evidence and are NOT wired in here.
+    {"id": "TX-3PR", "name": "Third-Party & Technology Dependency",     "category": "Technology"},
 ]
 TAXONOMY_IDS = [t["id"] for t in TAXONOMY]
 

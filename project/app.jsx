@@ -130,7 +130,7 @@ function buildSignalEvidence(allSigs, rssSigs) {
 // Wait (bounded) for the DEF 14A and SEC comment-letter fetches and fold their
 // evidence in. A timeout or failure is recorded as an evidence gap — the
 // affected categories then stay "Not assessed" rather than getting a default.
-async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null, allegP = null) {
+async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null, allegP = null, mktP = null) {
   // Each source is folded in THE MOMENT it settles (onSource fires per source, so the
   // intake panel and progress bar update live) and evidence that arrived before the
   // deadline is kept — a slow source no longer discards the ones that finished.
@@ -180,6 +180,16 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
       const n = (v.items || []).length;
       note("alleg", true, n ? `${n} item(s); ${(v.review || []).length} awaiting corroboration` : "none found", v.evidence);
     }),
+    // Form 4 insider trades + Schedule 13D activism (market_signals_intel.py). Small trend items; benign activity emits nothing.
+    track("mkt", mktP, (r) => {
+      if (!r.ok) { gaps.push(`Insider trades & 13D unavailable: ${r.reason?.message || "error"}`); return note("mkt", false, r.reason?.message || "error"); }
+      const v = r.value || {};
+      sink.marketSignals = v;
+      (v.gaps || []).forEach(g => gaps.push(`Insider trades & 13D: ${g}`));
+      if ((v.not_covered || []).length) gaps.push(`Market signals not covered: ${v.not_covered.join("; ")}`);
+      const n = Object.values(v.evidence || {}).reduce((a, x) => a + x.length, 0);
+      note("mkt", true, n ? `${n} item(s) scored` : `${v.form4?.filings_read ?? 0} Form 4 read, nothing notable`, v.evidence);
+    }),
     track("peers", peerP, (r) => {
       if (!r.ok) { gaps.push(`SIC peer comparison unavailable: ${r.reason?.message || "error"}`); return note("peers", false, r.reason?.message || "error"); }
       const pc = RISK_ENGINE.peerEvidence(subject, r.value?.peers, `SIC ${r.value?.sic || ""} peers`.replace("  ", " "));
@@ -192,7 +202,7 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
   const outcome = await Promise.race([Promise.all(jobs).then(() => "done"), timeout]);
   if (outcome === "timeout") {
     closed = true;
-    const late = ["proxy", "comment", "rf", "peers", "alleg"].filter(k => !finished.has(k));
+    const late = ["proxy", "comment", "rf", "peers", "alleg", "mkt"].filter(k => !finished.has(k));
     if (late.length) {
       gaps.push(`${late.join(" / ")} did not finish within ${timeoutMs / 1000}s — the register rests on the sources that did; late results are not scored`);
       late.forEach(k => { try { onSource && onSource(k, { ok: false, detail: "timed out", map: null }); } catch { /* ignore */ } });
@@ -1529,7 +1539,7 @@ function App() {
         const off = (m.id === "rss" && !signalSet.has("industry"))
           || (m.id === "comp" && (!signalSet.has("industry") || rssEnabledFeeds.length === 0))
           || (m.id === "fred" && !signalSet.has("fred"))
-          || (["rf", "k8", "proxy", "comment", "rfc", "peers", "alleg"].includes(m.id) && (cfg.isPrivate || /^PVT-/i.test(cfg.ticker || "")))
+          || (["rf", "k8", "proxy", "comment", "rfc", "peers", "alleg", "mkt"].includes(m.id) && (cfg.isPrivate || /^PVT-/i.test(cfg.ticker || "")))
           || (m.id === "rf" && !signalSet.has("edgar"));
         return { ...m, status: off ? "skipped" : "pending", note: off ? "not applicable / switched off" : undefined };
       }),
@@ -1579,7 +1589,7 @@ function App() {
     // RISK_ENGINE.scoreTaxonomy, so no source can double-count another.
     let _eventRouting = { gateFlags: [], unrouted: [] };
     let _factorsResult = null;
-    let _proxyPromise = null, _commentPromise = null, _rfPromise = null, _peerP = null, _allegPromise = null;
+    let _proxyPromise = null, _commentPromise = null, _rfPromise = null, _peerP = null, _allegPromise = null, _mktPromise = null;
     const _evidenceGaps = [];
 
     // Private companies (synthetic PVT-<SLUG> ticker, see PrivateCompanyForm /
@@ -1961,6 +1971,8 @@ function App() {
         _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker, { operating_income: mcpResult.financial_ratios?.operating_income_now, equity: mcpResult.financial_ratios?.equity_now }));
         // Also multi-MB filing reads server-side (NT 10-Q, 10-Q, 10-K, 8-Ks): sequenced after the 10-K diff.
         _allegPromise = Promise.allSettled([_rfPromise]).then(() => API.fetchAllegations(cfg.ticker));
+        // Form 4 XML + 13D reads: sequenced last so the heavy 10-K / 10-Q reads above finish first.
+        _mktPromise = Promise.allSettled([_allegPromise]).then(() => API.fetchMarketSignals(cfg.ticker));
         Promise.allSettled([_proxyPromise, _peerPromise]).then(([proxyRes, peerRes]) => {
           if (proxyRes.status === "fulfilled") { setGovData(proxyRes.value); setGovFetchError(null); }
           if (peerRes.status  === "fulfilled") { setGovPeerData(peerRes.value); setGovPeerError(null); }
@@ -1991,14 +2003,14 @@ function App() {
         if (!isPrivateTicker) {
           setLiveStatus("Waiting for DEF 14A / SEC comment letters…");
           // Each source is folded into the register (and checked off) the moment it lands.
-          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers", alleg: "alleg" };
+          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers", alleg: "alleg", mkt: "mkt" };
           await awaitGovernanceEvidence(_proxyPromise, _commentPromise, _rfPromise, _peerP,
             { grossMargin: mcpResult.financial_ratios?.gross_margin, revGrowth: mcpResult.financial_ratios?.revenue_growth,
               mscore: mcpResult.beneish_mscore?.m_score, zscore: mcpResult.altman_zscore?.z_score },
             _evidenceGaps, _eventRouting, 90000, (key, r) => {
               if (r.map) { evidenceMaps.push(r.map); publishIntake(evidenceMaps, currentRssSignals); }
               mile(_govMile[key], r.ok ? "done" : "failed", r.detail);
-            }, _allegPromise);
+            }, _allegPromise, _mktPromise);
         } else {
           _evidenceGaps.push("Private company: no SEC filings, proxy or comment letters — filing-based categories are Not assessed");
         }
@@ -2152,6 +2164,7 @@ function App() {
         const _liveCommentP = MCP.fetchCommentLetters(cfg.ticker);
         const _liveRfP = Promise.allSettled([_liveProxyP]).then(() => MCP.fetchRiskFactorChanges(cfg.ticker));
         const _liveAllegP = Promise.allSettled([_liveRfP]).then(() => MCP.fetchAllegations(cfg.ticker));
+        const _liveMktP = Promise.allSettled([_liveAllegP]).then(() => MCP.fetchMarketSignals(cfg.ticker));
         _liveProxyP.catch(() => {}); _liveCommentP.catch(() => {});
         const _liveMaps = [...(profileRef.current.evidenceMaps || [])];
         try {
@@ -2181,7 +2194,7 @@ function App() {
           }
         } catch(e) { /* 8-K fetch optional in Live mode — requires MCP bridge */ }
 
-        _liveMaps.push(...await awaitGovernanceEvidence(_liveProxyP, _liveCommentP, _liveRfP, null, null, _evidenceGaps, _eventRouting, 90000, null, _liveAllegP));
+        _liveMaps.push(...await awaitGovernanceEvidence(_liveProxyP, _liveCommentP, _liveRfP, null, null, _evidenceGaps, _eventRouting, 90000, null, _liveAllegP, _liveMktP));
         {
           const sc = RISK_ENGINE.scoreTaxonomy(_liveMaps);
           const segKeep = (profileRef.current.risks || []).filter(r => r.segment_name);

@@ -106,6 +106,7 @@ from edgar_tool import (
     fetch_sic_peers,
     parse_filings,
     fetch_filing_text,
+    fetch_filing_raw,
     annotate_8k,
     has_material_item,
     classify_8k_event,
@@ -124,6 +125,7 @@ import risk_factor_intel
 import icfr_intel
 import filing_text_intel
 import allegation_intel
+import market_signals_intel
 import embedding_util
 import control_plane
 import manual_financials_tool
@@ -3087,6 +3089,22 @@ def edgar_allegations(req: TickerRequest):
     try:
         meta, sub = get_company_info(req.ticker)
         return allegation_intel.analyze(req.ticker, meta.get("company_name") or req.ticker, meta["cik"], sub)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/edgar/market-signals")
+@_heavy_endpoint
+def edgar_market_signals(req: TickerRequest):
+    """Insider behaviour (Form 4 open-market sales / purchases outside 10b5-1 plans) and Schedule 13D
+    activism, as small trend evidence on Governance / Strategic (market_signals_intel). Short interest
+    and credit spreads are not sourced and are listed as not covered."""
+    try:
+        meta, sub = get_company_info(req.ticker)
+        return market_signals_intel.analyze(req.ticker, meta["cik"], sub,
+                                            fetch_xml=fetch_filing_raw, fetch_text=fetch_filing_text)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

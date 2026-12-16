@@ -117,6 +117,7 @@ CATEGORY_IMPACT = {
     "Liquidity":           5,   # going-concern / solvency: existential
     "Governance":          3,
     "Audit Oversight":     4,   # auditor integrity / ICFR: feeds every reported number
+    "Technology":          3,   # third-party / technology / AI dependency (TX-3PR)
 }
 DEFAULT_IMPACT = 3  # matches risk-engine.js's `CATEGORY_IMPACT[t.category] || 3`
 
