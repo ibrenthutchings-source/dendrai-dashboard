@@ -158,6 +158,16 @@ window.RSS_ENGINE = (function () {
     'Operational':         ['operational', 'operations'],
   };
 
+  // Audit-specific articles reach TX-AUD by their own text (no domain fragment can,
+  // and the 3-id cap fills first). Loaded from /scoring/config; mirrors
+  // AUDIT_SIGNAL_PATTERN in rss_ingest_service.py.
+  let AUDIT_SIGNAL_RX = /\bauditors?\b|audit committee|audit firm|\bpcaob\b|internal controls?\b|material weakness|restate(?:d|ment|ments)?\b|non-reliance|\bicfr\b|accounting (?:irregularit|fraud|scandal|misconduct)|sarbanes|going concern/i;
+  function routeAudit(ids, text, risks) {
+    const pool = risks || [];
+    if (ids.includes('TX-AUD') || !pool.some(r => r.id === 'TX-AUD')) return ids;
+    return AUDIT_SIGNAL_RX.test(text || '') ? [...ids, 'TX-AUD'] : ids;
+  }
+
   function resolveDomainRisks(domains, risks) {
     if (!risks?.length) return [];
     const matched = [];
@@ -255,7 +265,7 @@ window.RSS_ENGINE = (function () {
       severity:      parseFloat(severity.toFixed(2)),
       velocity,
       rag,
-      affectedRisks: dynamicRisks?.length ? dynamicRisks : [],
+      affectedRisks: routeAudit(dynamicRisks?.length ? dynamicRisks : [], text, riskPool),
       domains:       feed.domains,
       src:           "Industry RSS",
       delta:         `v=${velocity >= 0 ? "+" : ""}${velocity}`,
@@ -368,6 +378,7 @@ window.RSS_ENGINE = (function () {
         if (cfg.domain_vocab)     Object.assign(DOMAIN_VOCAB,     cfg.domain_vocab);
         if (cfg.severity_words)   Object.assign(SEVERITY_WORDS,   cfg.severity_words);
         if (cfg.domain_risk_cats) Object.assign(DOMAIN_RISK_CATS, cfg.domain_risk_cats);
+        if (cfg.audit_signal_pattern) { try { AUDIT_SIGNAL_RX = new RegExp(cfg.audit_signal_pattern, 'i'); } catch {} }
       }
     } finally {
       _initDone = true;
@@ -422,6 +433,7 @@ window.RSS_ENGINE = (function () {
     DOMAIN_RISK_CATS,
     gradeArticle,
     resolveDomainRisks,
+    routeAudit,
     scoreRelevance,
     scoreSeverity,
     velocityFromScores,

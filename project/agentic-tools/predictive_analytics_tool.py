@@ -136,6 +136,21 @@ def _prev(pts: list) -> Optional[float]:
         return None
     return by_end[ends[1]]["val"]
 
+def _latest_near(pts: list, ref_end: Optional[str], tol_days: int = 120) -> Optional[float]:
+    """Latest value, but only when its period ends within tol_days of ref_end (the
+    latest balance-sheet date). A tag a filer stopped using years ago (or a charge
+    that only appears in an impairment year) would otherwise be read as current and
+    mixed with fresh figures."""
+    if not pts or not ref_end:
+        return None
+    pt = max(pts, key=lambda p: p.get("end", ""))
+    try:
+        from datetime import date as _d
+        gap = abs((_d.fromisoformat(ref_end[:10]) - _d.fromisoformat(pt["end"][:10])).days)
+    except Exception:
+        return None
+    return pt.get("val") if gap <= tol_days else None
+
 def _safe_div(n, d):
     if n is None or d is None or d == 0:
         return None
@@ -273,7 +288,46 @@ def compute_financial_ratios(xbrl: dict) -> dict:
     zscore_x3 = _safe_div(op_now, assets_now)
     zscore_x4 = _safe_div(equity_now, tot_liab_now)
 
+    # ── Debt service, refinancing and impairment (TX-CAP / TX-FRQ rules) ─────
+    ref_end = max((p.get("end", "") for p in assets_a), default=None)
+    near = lambda m: _latest_near(_a(m), ref_end)
+    int_now   = near("InterestExpense")
+    dep_ebitda = _latest_near(dep_a, ref_end)
+    debt_cur  = near("DebtCurrent")
+    mat_y1    = near("DebtMaturityYear1")
+    gw_now    = near("Goodwill")
+    intang_now = near("IntangiblesNet")
+    gw_imp    = near("GoodwillImpairment")
+
+    # Total debt: non-current + current when the non-current tag exists (the
+    # "LongTermDebt" tag often already includes the current portion, so it is
+    # only the fallback). Operating leases are NOT included.
+    if _latest(ltd_a) is not None:
+        total_debt = _latest(ltd_a) + (debt_cur or 0.0)
+    else:
+        total_debt = _latest(_a("LongTermDebt"))
+    ebitda = (op_now + abs(dep_ebitda)) if (op_now is not None and dep_ebitda is not None) else None
+    net_debt = (total_debt - liquid_now) if (total_debt is not None and liquid_now is not None) else None
+    # Interest coverage is only meaningful when the filer actually pays interest.
+    interest_coverage = _safe_div(op_now, int_now) if (int_now is not None and int_now > 0 and op_now is not None) else None
+    # Debt falling due within 12 months vs liquid resources. Year-1 maturity
+    # schedule when disclosed, otherwise the current-debt balance.
+    due_12m = mat_y1 if mat_y1 is not None else debt_cur
+    maturity_to_liquid = _safe_div(due_12m, liquid_now) if (due_12m is not None and due_12m > 0 and liquid_now) else None
+    gw_intang = (gw_now or 0.0) + (intang_now or 0.0) if (gw_now is not None or intang_now is not None) else None
+    gw_intang_share = _safe_div(gw_intang, assets_now) if gw_intang is not None else None
+    gw_impairment_share = _safe_div(gw_imp, assets_now) if gw_imp is not None else None
+
     return {
+        "operating_income_now": op_now,
+        "interest_coverage":  interest_coverage,
+        "net_debt_ebitda":    _safe_div(net_debt, ebitda) if (net_debt is not None and ebitda and ebitda > 0) else None,
+        "net_debt":           net_debt,
+        "ebitda":             ebitda,
+        "debt_due_12m":       due_12m,
+        "maturity_to_liquid": maturity_to_liquid,
+        "goodwill_intang_share": gw_intang_share,
+        "goodwill_impairment_share": gw_impairment_share,
         "revenue_now":        rev_now,
         "revenue_prev":       rev_prev,
         "revenue_growth":     revenue_growth,

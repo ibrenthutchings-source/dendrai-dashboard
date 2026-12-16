@@ -111,6 +111,14 @@ def _frq(r, m, z):
     ]
     if m and _num(m.get("m_score")) is not None:
         out.append(_gt_tiers(m["m_score"], [(-1.78, 1.5), (-2.22, 0.7)], "Beneish M-Score", source="Beneish", fmt="{:.2f}"))
+    # Impairment exposure: a large acquired-asset base is a write-down waiting
+    # to happen, and a realised goodwill charge is a recent change in its own right.
+    out.append(_gt_tiers(r.get("goodwill_intang_share"), [(0.50, 0.8), (0.35, 0.4)],
+                         "Goodwill + intangibles / assets", fmt="{:.2f}"))
+    imp = _num(r.get("goodwill_impairment_share"))
+    if imp is not None and imp > 0:
+        out.append(ev("XBRL", f"Goodwill impairment charge = {imp:.3f} of assets",
+                      1.2 if imp > 0.02 else 0.6, trend=True, observed=imp))
     return _compact(out)
 
 
@@ -143,11 +151,35 @@ def _rev(r, m, z):
     ])
 
 
+def _debt_service(r):
+    """Interest coverage, net leverage and near-term maturities. Each item is
+    emitted only when its inputs exist: a filer that reports no interest expense
+    or no debt tags gets NO evidence here (not a clean bill of health)."""
+    out = [
+        # EBIT / interest: <1.5x is the usual "cannot comfortably service" line.
+        _lt_tiers(r.get("interest_coverage"), [(1.5, 1.5), (3.0, 0.8), (5.0, 0.3)],
+                  "Interest coverage (operating income / interest)", fmt="{:.1f}x"),
+        _gt_tiers(r.get("maturity_to_liquid"), [(1.0, 1.2), (0.5, 0.6)],
+                  "Debt due within 12 months / liquid assets", fmt="{:.2f}"),
+    ]
+    nd, ebitda = _num(r.get("net_debt")), _num(r.get("ebitda"))
+    if nd is not None and ebitda is not None:
+        if nd <= 0:
+            out.append(ev("XBRL", "Net cash position (liquid assets exceed debt)", 0.0, observed=nd))
+        elif ebitda <= 0:
+            out.append(ev("XBRL", "Net debt with non-positive EBITDA — leverage cannot be serviced from earnings",
+                          1.5, observed=ebitda))
+        else:
+            out.append(_gt_tiers(nd / ebitda, [(5.0, 1.5), (3.5, 0.8), (2.5, 0.3)],
+                                 "Net debt / EBITDA", fmt="{:.1f}x"))
+    return _compact(out)
+
+
 def _cap(r, m, z):
     return _compact([
         _lt_tiers(r.get("zscore_x4"), [(0.1, 1.5), (0.3, 0.8)], "Equity / liabilities"),
         _gt_tiers(r.get("lvgi"), [(1.2, 0.8)], "Leverage index (LVGI)", trend=True, fmt="{:.2f}"),
-    ])
+    ] + _debt_service(r))
 
 
 _RATIO_RULES: dict[str, Callable] = {

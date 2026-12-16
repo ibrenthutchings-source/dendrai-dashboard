@@ -242,6 +242,35 @@ function RiskFactorChanges({ data }) {
         </div>
       )}
 
+      {data.filing_text && (() => {
+        const ft = data.filing_text, c = ft.concentration || {}, mr = ft.market_risk || {}, cov = ft.covenants || {};
+        const money = (v) => window.fmtMoneyM(v / 1e6, 0);
+        const top = (mr.sensitivities || []).reduce((a, b) => (!a || b.amount > a.amount ? b : a), null);
+        // The source sentence is the evidence, so it rides along as the hover text.
+        const chip = (key, tone, text, sentence) => <span key={key} title={sentence || undefined}><ERChip tone={tone}>{text}</ERChip></span>;
+        const chips = [
+          c.customer_max ? chip("c1", c.customer_max.pct >= 25 ? "red" : "amber", `Largest customer ${c.customer_max.pct}%`, c.customer_max.sentence) : null,
+          c.customer_topn && c.customer_topn.pct !== c.customer_max?.pct ? chip("c2", c.customer_topn.pct >= 50 ? "red" : "amber", `Top customers ${c.customer_topn.pct}%`, c.customer_topn.sentence) : null,
+          !c.customer_max && !c.customer_topn && c.no_customer_over_10 ? chip("c0", "grey", "✓ No customer ≥10%") : null,
+          c.supplier_max ? chip("s1", "amber", `Single supplier ${c.supplier_max.pct}% of purchases`, c.supplier_max.sentence) : null,
+          c.unquantified_supply_mentions ? chip("s2", "grey", `${c.unquantified_supply_mentions} sole/single-source mention(s) — not scored here (counted in Item 1A)`) : null,
+        ].filter(Boolean);
+        return (
+          <div style={{ marginTop: 8 }}>
+            <div className="kicker" style={{ marginBottom: 4 }}>10-K concentration, market risk (Item 7A) &amp; debt covenants</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {chips.length ? chips : <ERChip tone="grey">No customer / supplier percentage disclosed</ERChip>}
+              {mr.status === "quantified" && top && chip("m", "grey", `7A: largest stated sensitivity ${money(top.amount)} (${(mr.exposures || []).join(", ")})`, top.sentence)}
+              {mr.status === "unquantified" && <ERChip tone="amber">7A discloses {(mr.exposures || []).join(", ") || "exposures"} without a parsed amount (may be in a table) — not scored</ERChip>}
+              {mr.status === "not_required" && <ERChip tone="grey">7A not required (smaller reporting company) — not assessed</ERChip>}
+              {mr.status === "not_found" && <ERChip tone="amber">Item 7A not found by the parser — market-risk exposure not assessed</ERChip>}
+            </div>
+            {(cov.breach || []).length > 0 && <div style={{ marginTop: 6 }}><ERBanner tone="red"><b>Debt covenant:</b> {cov.breach[0]} — Capital Structure +2.0, Liquidity +0.5.</ERBanner></div>}
+            {!(cov.breach || []).length && (cov.waiver || []).length > 0 && <div style={{ marginTop: 6 }}><ERBanner tone="amber"><b>Covenant waiver / amendment:</b> {cov.waiver[0]} — Capital Structure +1.0.</ERBanner></div>}
+          </div>
+        );
+      })()}
+
       {data.item_1c && (
         <div style={{ marginTop: 8 }}>
           <div className="kicker" style={{ marginBottom: 4 }}>10-K Item 1C — Cybersecurity risk management &amp; governance</div>

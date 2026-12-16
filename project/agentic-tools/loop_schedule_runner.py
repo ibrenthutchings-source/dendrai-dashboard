@@ -69,7 +69,7 @@ def default_collectors() -> Dict[str, Callable[..., Any]]:
         "eight_k": lambda t, o: a.edgar_8k_events(a.TickerRequest(ticker=t)),
         "proxy": lambda t, o: a.edgar_proxy(a.RiskFactorsRequest(ticker=t, max_filings=2)),
         "comments": lambda t, o: a.edgar_comment_letters(a.TickerRequest(ticker=t)),
-        "rf_changes": lambda t, o: a.edgar_risk_factor_changes(a.TickerRequest(ticker=t)),
+        "rf_changes": lambda t, o: a.edgar_risk_factor_changes(a.RiskFactorChangesRequest(ticker=t)),
         "allegations": lambda t, o: a.edgar_allegations(a.TickerRequest(ticker=t)),
         "peers": lambda t, o: a.edgar_peers(a.TickerRequest(ticker=t)),
         "compliance_rss": lambda t, o: a.rss_ingest(a.RssIngestRequest(

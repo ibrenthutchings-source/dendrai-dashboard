@@ -114,7 +114,7 @@ from edgar_tool import (
 from rss_tool import run_rss_analysis
 from rss_ingest_service import (
     ingest_feeds, get_feed_status, FEEDS as RSS_INGEST_FEEDS,
-    DOMAIN_VOCAB, SEVERITY_WORDS, DOMAIN_RISK_CATS, RISK_KW,
+    DOMAIN_VOCAB, SEVERITY_WORDS, DOMAIN_RISK_CATS, RISK_KW, AUDIT_SIGNAL_PATTERN,
 )
 from edgar_tool import _8K_ITEMS as EDGAR_8K_ITEMS
 import db
@@ -122,6 +122,7 @@ import event_risk_map
 import governance_intel
 import risk_factor_intel
 import icfr_intel
+import filing_text_intel
 import allegation_intel
 import embedding_util
 import control_plane
@@ -1251,6 +1252,12 @@ _mount_mcp("/mcp/risk-rating",      "Canonical RAG risk scoring (0-25 scale, R/A
 class TickerRequest(BaseModel):
     ticker: str
 
+class RiskFactorChangesRequest(BaseModel):
+    ticker: str
+    # Annual operating income in dollars (from the run's XBRL ratios). Optional: only
+    # used to scale the Item 7A market-risk sensitivity; without it that item is listed, not scored.
+    operating_income: Optional[float] = None
+
 class FullAnalysisRequest(BaseModel):
     ticker: str
     industry: str = ""
@@ -1833,6 +1840,7 @@ def get_scoring_config():
         "domain_vocab":      DOMAIN_VOCAB,
         "severity_words":    SEVERITY_WORDS,
         "domain_risk_cats":  DOMAIN_RISK_CATS,
+        "audit_signal_pattern": AUDIT_SIGNAL_PATTERN,
         "risk_kw":           RISK_KW,
     }
 
@@ -2996,12 +3004,28 @@ _RF_CACHE_MAX = 16
 _RF_CACHE_LOCK = threading.Lock()
 
 
+def _with_market_risk(result: dict, operating_income: Optional[float]) -> dict:
+    """Add the Item 7A evidence, which depends on the caller's operating income,
+    to a COPY of the (cached, shared) result."""
+    extra = filing_text_intel.market_risk_evidence(
+        (result.get("filing_text") or {}).get("market_risk") or {}, operating_income,
+        result.get("_accession", ""))
+    if not extra:
+        return result
+    evidence = {tx: list(items) for tx, items in (result.get("evidence") or {}).items()}
+    for tx, items in extra.items():
+        evidence.setdefault(tx, []).extend(items)
+    return {**result, "evidence": evidence}
+
+
 @app.post("/edgar/risk-factor-changes")
 @_heavy_endpoint
-def edgar_risk_factor_changes(req: TickerRequest):
+def edgar_risk_factor_changes(req: RiskFactorChangesRequest):
     """Deterministic year-over-year diff of 10-K Item 1A (risk_factor_intel):
     new / escalated-wording / expanded factors scored against taxonomy
-    categories; removed and unclassifiable factors are listed, not scored."""
+    categories; removed and unclassifiable factors are listed, not scored.
+    The same 10-K also gets the Item 9A / going-concern pass (icfr_intel) and the
+    concentration / Item 7A / covenant pass (filing_text_intel)."""
     try:
         meta, sub = get_company_info(req.ticker)
         filings = parse_filings(sub, {"10-K"})["10-K"][:2]
@@ -3014,7 +3038,7 @@ def edgar_risk_factor_changes(req: TickerRequest):
             if hit is not None:
                 _RF_CACHE.move_to_end(key)
         if hit is not None:
-            return {**hit, "ticker": req.ticker.upper(), "cached": True}
+            return {**_with_market_risk(hit, getattr(req, "operating_income", None)), "ticker": req.ticker.upper(), "cached": True}
         cur_text = fetch_filing_text(meta["cik"], filings[0]) or ""
         pri_text = fetch_filing_text(meta["cik"], filings[1]) if len(filings) > 1 else ""
         result = risk_factor_intel.analyze(
@@ -3027,13 +3051,20 @@ def edgar_risk_factor_changes(req: TickerRequest):
         for tx, items in icfr.pop("evidence").items():
             result["evidence"].setdefault(tx, []).extend(items)
         result["icfr"] = icfr
+        # Third pass over the same text: customer/supplier concentration, Item 7A
+        # market risk and debt covenants (filing_text_intel).
+        ftx = filing_text_intel.analyze(cur_text, filings[0]["date"], filings[0]["accession_number"])
+        for tx, items in ftx.pop("evidence").items():
+            result["evidence"].setdefault(tx, []).extend(items)
+        result["filing_text"] = ftx
         del cur_text, pri_text
         result["ticker"] = req.ticker.upper()
+        result["_accession"] = filings[0]["accession_number"]
         with _RF_CACHE_LOCK:
             _RF_CACHE[key] = result
             while len(_RF_CACHE) > _RF_CACHE_MAX:
                 _RF_CACHE.popitem(last=False)
-        return result
+        return _with_market_risk(result, getattr(req, "operating_income", None))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

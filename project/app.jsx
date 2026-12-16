@@ -1958,7 +1958,7 @@ function App() {
         _commentPromise = API.fetchCommentLetters(cfg.ticker);
         // Sequenced after the proxy fetch: both parse multi-MB filings server-side, and
         // running them concurrently is what the heavy-endpoint limiter exists to prevent.
-        _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker));
+        _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker, { operating_income: mcpResult.financial_ratios?.operating_income_now }));
         // Also multi-MB filing reads server-side (NT 10-Q, 10-Q, 10-K, 8-Ks): sequenced after the 10-K diff.
         _allegPromise = Promise.allSettled([_rfPromise]).then(() => API.fetchAllegations(cfg.ticker));
         Promise.allSettled([_proxyPromise, _peerPromise]).then(([proxyRes, peerRes]) => {

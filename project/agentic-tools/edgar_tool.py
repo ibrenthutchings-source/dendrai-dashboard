@@ -89,7 +89,7 @@ XBRL_METRICS = {
     "Dividends": ["DividendsCommonStockCash", "PaymentsOfDividendsCommonStock"],
     "ResearchAndDevelopment": ["ResearchAndDevelopmentExpense"],
     "IncomeTaxExpense": ["IncomeTaxExpenseBenefit"],
-    "InterestExpense": ["InterestExpense"],
+    "InterestExpense": ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense"],
     "Inventory": ["InventoryNet"],
     "AccountsReceivable": ["AccountsReceivableNetCurrent"],
     "COGS": ["CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold"],
@@ -100,6 +100,15 @@ XBRL_METRICS = {
     "SGA": ["SellingGeneralAndAdministrativeExpense"],
     "PPENet": ["PropertyPlantAndEquipmentNet"],
     "LongTermDebtNoncurrent": ["LongTermDebtNoncurrent"],
+
+    # Debt service / refinancing and impairment inputs (TX-CAP, TX-FRQ rules in
+    # risk_taxonomy.py). Missing tags are skipped per filer, like every metric here.
+    "DebtCurrent": ["DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings"],
+    "DebtMaturityYear1": ["LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths"],
+    "DebtMaturityYear2": ["LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo"],
+    "Goodwill": ["Goodwill"],
+    "IntangiblesNet": ["FiniteLivedIntangibleAssetsNet", "IntangibleAssetsNetExcludingGoodwill"],
+    "GoodwillImpairment": ["GoodwillImpairmentLoss", "GoodwillAndIntangibleAssetImpairment"],
 
     # ── Industry-template accounts (material_accounts_tool.py) ─────────────
     # Not every filer discloses these — fetch_xbrl_facts() below already
@@ -481,8 +490,8 @@ def fetch_xbrl_facts(cik: str) -> dict:
             filtered.sort(key=lambda e: e.get("end", ""), reverse=True)
             record = {
                 "tag": tag,
-                "label": concept.get("label", tag),
-                "description": concept.get("description", "")[:300],
+                "label": concept.get("label") or tag,
+                "description": (concept.get("description") or "")[:300],
                 "unit": "USD" if "USD" in units else ("shares" if "shares" in units else ""),
                 "data_points": filtered[:48],   # enough for 5yr standalone+cumulative mix
             }

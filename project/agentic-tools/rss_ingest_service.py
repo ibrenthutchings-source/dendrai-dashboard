@@ -279,6 +279,26 @@ DOMAIN_RISK_CATS: dict[str, list[str]] = {
     "Operational":         ["operational", "operations"],
 }
 
+# Audit Oversight & Internal Control (TX-AUD) can never be reached through
+# DOMAIN_RISK_CATS: its words ("audit", "internal control") are in no domain's
+# fragments, and the 3-id cap fills with the Financial Reporting / Revenue
+# categories first. So audit-specific articles are routed by their own text,
+# on top of the domain match. Mirrors AUDIT_SIGNAL_PATTERN in rss-engine.js
+# (the JS loads this value from /scoring/config).
+AUDIT_SIGNAL_PATTERN = (r"\bauditors?\b|audit committee|audit firm|\bpcaob\b|internal controls?\b|"
+                        r"material weakness|restate(?:d|ment|ments)?\b|non-reliance|\bicfr\b|"
+                        r"accounting (?:irregularit|fraud|scandal|misconduct)|sarbanes|going concern")
+_AUDIT_RX = re.compile(AUDIT_SIGNAL_PATTERN, re.I)
+
+
+def route_audit(ids: list[str], text: str) -> list[str]:
+    """Append TX-AUD when the article text is about auditors / internal control /
+    restatements. Added AFTER the domain match's 3-id cap so it is never crowded out."""
+    if "TX-AUD" not in ids and _AUDIT_RX.search(text or ""):
+        return list(ids) + ["TX-AUD"]
+    return ids
+
+
 def domain_taxonomy_ids(domains: list[str], limit: int = 3) -> list[str]:
     """Risk-taxonomy ids (risk_taxonomy.TAXONOMY) a feed's domains bear on.
 
@@ -398,7 +418,7 @@ def grade_article(entry: dict, feed: dict, company_name: str = "") -> Optional[d
         "severity": round(severity, 2),
         "velocity": velocity,
         "rag": rag,
-        "affectedRisks": domain_taxonomy_ids(feed["domains"]),
+        "affectedRisks": route_audit(domain_taxonomy_ids(feed["domains"]), text),
         "domains": list(feed["domains"]),
         "src": "Industry RSS",
         "delta": f"v={'+' if velocity >= 0 else ''}{velocity}",
