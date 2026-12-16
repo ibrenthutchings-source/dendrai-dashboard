@@ -72,7 +72,8 @@ function detailLine(item, d) {
 // contingent, and how much of it is scored. Unconfirmed claims are listed for the reviewer.
 const TX_SHORT = { "TX-FRQ": "Financial Reporting", "TX-LIQ": "Liquidity", "TX-PRF": "Profitability", "TX-REV": "Revenue",
   "TX-CAP": "Capital Structure", "TX-CYB": "Cybersecurity", "TX-GOV": "Governance", "TX-AUD": "Audit Oversight",
-  "TX-REG": "Regulatory & Legal", "TX-OPS": "Operations", "TX-STR": "Strategic", "TX-MAC": "Macro", "TX-ESG": "ESG", "TX-TRD": "Trade & Sanctions" };
+  "TX-REG": "Regulatory & Legal", "TX-OPS": "Operations", "TX-STR": "Strategic", "TX-MAC": "Macro", "TX-ESG": "ESG", "TX-TRD": "Trade & Sanctions",
+  "TX-LIT": "Litigation & Contingencies", "TX-KEY": "Key-Person & Succession" };
 const ALLEG_STATUS = { alleged: ["Alleged", "amber"], under_investigation: ["Under investigation", "amber"],
   disclosed: ["Disclosed by company", "red"], adjudicated: ["Adjudicated / resolved", "red"], closed: ["Closed / cleared", "grey"] };
 const ALLEG_REL = { primary: "primary source", press: "major press", low: "unverified source" };
@@ -245,6 +246,9 @@ function RiskFactorChanges({ data }) {
       {data.filing_text && (() => {
         const ft = data.filing_text, c = ft.concentration || {}, mr = ft.market_risk || {}, cov = ft.covenants || {};
         const money = (v) => window.fmtMoneyM(v / 1e6, 0);
+        const lit = ft.litigation || {};
+        const litKinds = Object.entries(lit.exposure || {}).filter(([, v]) => v);
+        const [litTopKind, litTop] = litKinds.length ? litKinds.reduce((a, b) => (b[1].amount > a[1].amount ? b : a)) : [null, null];
         const top = (mr.sensitivities || []).reduce((a, b) => (!a || b.amount > a.amount ? b : a), null);
         // The source sentence is the evidence, so it rides along as the hover text.
         const chip = (key, tone, text, sentence) => <span key={key} title={sentence || undefined}><ERChip tone={tone}>{text}</ERChip></span>;
@@ -257,7 +261,7 @@ function RiskFactorChanges({ data }) {
         ].filter(Boolean);
         return (
           <div style={{ marginTop: 8 }}>
-            <div className="kicker" style={{ marginBottom: 4 }}>10-K concentration, market risk (Item 7A) &amp; debt covenants</div>
+            <div className="kicker" style={{ marginBottom: 4 }}>10-K concentration, litigation, market risk (Item 7A) &amp; debt covenants</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
               {chips.length ? chips : <ERChip tone="grey">No customer / supplier percentage disclosed</ERChip>}
               {mr.status === "quantified" && top && chip("m", "grey", `7A: largest stated sensitivity ${money(top.amount)} (${(mr.exposures || []).join(", ")})`, top.sentence)}
@@ -265,6 +269,13 @@ function RiskFactorChanges({ data }) {
               {mr.status === "not_required" && <ERChip tone="grey">7A not required (smaller reporting company) — not assessed</ERChip>}
               {mr.status === "not_found" && <ERChip tone="amber">Item 7A not found by the parser — market-risk exposure not assessed</ERChip>}
             </div>
+            {lit.status && lit.status !== "none_found" && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+                {lit.n_matters > 0 && chip("l1", lit.n_matters >= 8 ? "red" : "amber", `${lit.n_matters} litigation / investigation matter(s) described`, (lit.matters || []).join("  •  "))}
+                {lit.status === "no_proceedings" && <ERChip>✓ No material legal proceedings stated</ERChip>}
+                {litTop && chip("l2", "grey", `Stated exposure ${money(litTop.amount)} (${litTopKind})`, litTop.sentence)}
+              </div>
+            )}
             {(cov.breach || []).length > 0 && <div style={{ marginTop: 6 }}><ERBanner tone="red"><b>Debt covenant:</b> {cov.breach[0]} — Capital Structure +2.0, Liquidity +0.5.</ERBanner></div>}
             {!(cov.breach || []).length && (cov.waiver || []).length > 0 && <div style={{ marginTop: 6 }}><ERBanner tone="amber"><b>Covenant waiver / amendment:</b> {cov.waiver[0]} — Capital Structure +1.0.</ERBanner></div>}
           </div>

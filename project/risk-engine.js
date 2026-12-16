@@ -338,6 +338,19 @@ window.RISK_ENGINE = (function () {
       mapFinding: 'Trade / sanctions signal is not matched to screening and classification controls',
       mapAction: 'Validate screening coverage and export classification; consider voluntary self-disclosure where warranted',
       mapOwner: 'Chief Compliance Officer', mapSuccessCriteria: 'Screening coverage validated; classification current', reductionPct: 10 },
+    // Added in Tranche 2 (mirrors risk_taxonomy.py; appended so existing order is unchanged).
+    { id: 'TX-LIT', name: 'Litigation & Contingent Liabilities', category: 'Legal',
+      obj: 'Assess the completeness of loss-contingency accruals and disclosure for pending litigation, investigations and uncertain tax positions',
+      controls: ['LIT-1501 Legal-matter inventory and attorney letters', 'LIT-1505 Loss-contingency (ASC 450) accrual review'],
+      mapFinding: 'Pending matters or stated exposure are not matched to an accrual / disclosure review',
+      mapAction: 'Reconcile the legal-matter inventory to accruals and disclosures; obtain updated attorney letters',
+      mapOwner: 'General Counsel / Chief Financial Officer', mapSuccessCriteria: 'Every material matter has a documented accrual or disclosure conclusion', reductionPct: 8 },
+    { id: 'TX-KEY', name: 'Key-Person & Succession', category: 'Governance',
+      obj: 'Review succession planning and continuity of control ownership for key executives after recent or pending leadership changes',
+      controls: ['KEY-1601 Succession plan for CEO / CFO / key officers', 'KEY-1605 Delegation of authority and ICFR ownership during transitions'],
+      mapFinding: 'Recent leadership departures or interim appointments are not matched to a succession and control-ownership plan',
+      mapAction: 'Document succession cover for key roles and reassign control ownership held by departed officers',
+      mapOwner: 'Board / Chief Human Resources Officer', mapSuccessCriteria: 'Succession plan approved; control owners re-assigned within 30 days of a departure', reductionPct: 8 },
   ];
   const CATALOG_BY_ID = Object.fromEntries(CATALOG.map(c => [c.id, c]));
 

@@ -52,6 +52,10 @@ TAXONOMY: list[dict] = [
     {"id": "TX-MAC", "name": "Macro & Market Conditions",               "category": "Strategic"},
     {"id": "TX-ESG", "name": "ESG & Climate Disclosure",                "category": "ESG"},
     {"id": "TX-TRD", "name": "Trade & Sanctions Compliance",            "category": "Trade Compliance"},
+    # Added in Tranche 2. Appended (not inserted) so existing ids, ordering-dependent
+    # RSS routing (3-id cap) and stored runs are unchanged.
+    {"id": "TX-LIT", "name": "Litigation & Contingent Liabilities",     "category": "Legal"},
+    {"id": "TX-KEY", "name": "Key-Person & Succession",                 "category": "Governance"},
 ]
 TAXONOMY_IDS = [t["id"] for t in TAXONOMY]
 
@@ -115,6 +119,13 @@ def _frq(r, m, z):
     # to happen, and a realised goodwill charge is a recent change in its own right.
     out.append(_gt_tiers(r.get("goodwill_intang_share"), [(0.50, 0.8), (0.35, 0.4)],
                          "Goodwill + intangibles / assets", fmt="{:.2f}"))
+    # The tax line is an estimate: a large year-on-year swing in the effective rate, or a
+    # rate outside 0-50%, is where earnings management and one-offs hide.
+    sw, etr = _num(r.get("etr_swing")), _num(r.get("etr_now"))
+    if sw is not None and etr is not None:
+        flag = abs(sw) >= 0.10 or etr < 0.0 or etr > 0.50
+        out.append(ev("XBRL", f"Effective tax rate {etr:.0%} ({sw:+.1%} vs prior year)",
+                      0.4 if flag else 0.0, trend=True, observed=etr))
     imp = _num(r.get("goodwill_impairment_share"))
     if imp is not None and imp > 0:
         out.append(ev("XBRL", f"Goodwill impairment charge = {imp:.3f} of assets",
@@ -182,8 +193,33 @@ def _cap(r, m, z):
     ] + _debt_service(r))
 
 
+def lit_scale_points(ratio) -> Optional[tuple[float, str]]:
+    """Points for a contingent-loss exposure as a share of book equity (shared by the
+    XBRL rule here and the 10-K text pass in filing_text_intel)."""
+    v = _num(ratio)
+    if v is None:
+        return None
+    return (1.5 if v >= 0.25 else 0.8 if v >= 0.10 else 0.3 if v >= 0.03 else 0.0), f"{v:.1%}"
+
+
+def _lit(r, m, z):
+    out = []
+    sc = lit_scale_points(r.get("lit_exposure_to_equity"))
+    if sc:
+        out.append(ev("XBRL", f"Accrued + reasonably-possible litigation loss = {sc[1]} of equity", sc[0],
+                      observed=r.get("lit_exposure_to_equity")))
+    # Unrecognised tax benefits are a contingent tax liability (ASC 740-10). Emitted only
+    # when adverse: a benign figure says nothing about litigation, and must not make the
+    # category look "assessed" on its own.
+    utb = _gt_tiers(r.get("utb_to_equity"), [(0.15, 0.8), (0.05, 0.3)],
+                    "Unrecognised tax benefits / equity", fmt="{:.2f}")
+    if utb and utb["points"] > 0:
+        out.append(utb)
+    return _compact(out)
+
+
 _RATIO_RULES: dict[str, Callable] = {
-    "TX-FRQ": _frq, "TX-LIQ": _liq, "TX-PRF": _prf, "TX-REV": _rev, "TX-CAP": _cap,
+    "TX-FRQ": _frq, "TX-LIQ": _liq, "TX-PRF": _prf, "TX-REV": _rev, "TX-CAP": _cap, "TX-LIT": _lit,
 }
 
 

@@ -154,12 +154,12 @@ After a run completes, the **Loop → Recurring Schedule** panel generates a pre
 `risk-engine.js` — pure JavaScript, runs entirely in the browser.
 
 ### Universal Risk Taxonomy
-The same 14 categories for every entity (no per-industry templates): Financial Reporting Quality, Liquidity & Going Concern, Profitability & Margin Pressure, Revenue Growth & Demand, Capital Structure & Financial Obligations, Cybersecurity & Data Protection, Board & Executive Governance, Audit Oversight & Internal Control, Regulatory / Legal & Enforcement, Operations & Supply Chain, Strategic Transactions & Concentration, Macro & Market Conditions, ESG & Climate Disclosure, Trade & Sanctions Compliance. Company-specific segment / geography risks are added on top. The industry label still drives FRED series selection and peer sets, but never a score.
+The same 16 categories for every entity (no per-industry templates): Financial Reporting Quality, Liquidity & Going Concern, Profitability & Margin Pressure, Revenue Growth & Demand, Capital Structure & Financial Obligations, Cybersecurity & Data Protection, Board & Executive Governance, Audit Oversight & Internal Control, Regulatory / Legal & Enforcement, Operations & Supply Chain, Strategic Transactions & Concentration, Macro & Market Conditions, ESG & Climate Disclosure, Trade & Sanctions Compliance, Litigation & Contingent Liabilities, Key-Person & Succession. Company-specific segment / geography risks are added on top. The industry label still drives FRED series selection and peer sets, but never a score.
 
 ### Score Computation
 
 There are no industry templates and no baseline scores. Every entity is scored against one
-universal taxonomy (14 categories, see `agentic-tools/risk_taxonomy.py` and `CATALOG` in
+universal taxonomy (16 categories, see `agentic-tools/risk_taxonomy.py` and `CATALOG` in
 `risk-engine.js`) using only that entity's own evidence:
 
 ```
@@ -238,7 +238,7 @@ Implemented in `project/agentic-tools/predictive_analytics_tool.py`. Activated v
 |---|-------|-------------|
 | 1 | **Financial Ratio Analysis** | Revenue growth, gross margin, R&D intensity, FCF margin, DSRI, TATA, SGI from EDGAR XBRL |
 | 2 | **Beneish M-Score** | 5-variable earnings manipulation detection (M > −1.78 = elevated, M > −2.22 = gray zone) |
-| 3 | **Evidence-Scored Risk Taxonomy** | 14 universal categories scored only from the entity's own evidence (ratios, 8-Ks, proxy / comment-letter intelligence, signals) — no industry baseline |
+| 3 | **Evidence-Scored Risk Taxonomy** | 16 universal categories scored only from the entity's own evidence (ratios, 8-Ks, proxy / comment-letter intelligence, signals) — no industry baseline |
 | 4 | **Scenario Analysis** | Bear / Base / Bull with revenue impact %, gross margin delta, liquidity rating, recovery horizon |
 | 5 | **Grey Swan Model** | 4-stage escalation cascade (T+0/+30/+60/+90) with probability, impact $M, catalysts, mitigations |
 | 6 | **FRED Macro Leading Indicators** | Pearson cross-correlation at lags 1–4 between FRED series and company revenue; selects top correlators |

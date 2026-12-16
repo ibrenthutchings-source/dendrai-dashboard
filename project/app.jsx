@@ -1958,7 +1958,7 @@ function App() {
         _commentPromise = API.fetchCommentLetters(cfg.ticker);
         // Sequenced after the proxy fetch: both parse multi-MB filings server-side, and
         // running them concurrently is what the heavy-endpoint limiter exists to prevent.
-        _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker, { operating_income: mcpResult.financial_ratios?.operating_income_now }));
+        _rfPromise = Promise.allSettled([_proxyPromise]).then(() => API.fetchRiskFactorChanges(cfg.ticker, { operating_income: mcpResult.financial_ratios?.operating_income_now, equity: mcpResult.financial_ratios?.equity_now }));
         // Also multi-MB filing reads server-side (NT 10-Q, 10-Q, 10-K, 8-Ks): sequenced after the 10-K diff.
         _allegPromise = Promise.allSettled([_rfPromise]).then(() => API.fetchAllegations(cfg.ticker));
         Promise.allSettled([_proxyPromise, _peerPromise]).then(([proxyRes, peerRes]) => {
@@ -2001,6 +2001,9 @@ function App() {
             }, _allegPromise);
         } else {
           _evidenceGaps.push("Private company: no SEC filings, proxy or comment letters — filing-based categories are Not assessed");
+        }
+        if (mcpResult.predecessor) {
+          _evidenceGaps.push(`Successor registrant: ${cfg.ticker} now trades under a new holding company with no filing history of its own — financials and 10-K evidence come from the predecessor ${mcpResult.predecessor.name} (CIK ${mcpResult.predecessor.cik}), identified from its ${mcpResult.predecessor.via}`);
         }
         _evidenceGaps.forEach(g => log(`Evidence gap: ${g}`));
 

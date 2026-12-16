@@ -146,7 +146,7 @@ def test_single_10k_still_gets_standing_presence_evidence():
     out = r.analyze(_tenk(FACTORS), "", "2026-11-01", today=TODAY)
     assert out["status"] == "no_prior"
     topics = {p["tx"] for p in out["presence"]}
-    assert {"TX-CYB", "TX-CAP", "TX-TRD", "TX-OPS", "TX-GOV"} <= topics
+    assert {"TX-CYB", "TX-CAP", "TX-TRD", "TX-OPS", "TX-KEY", "TX-LIT"} <= topics   # key-personnel and litigation factors now have their own categories
     cyb = [e for e in out["evidence"]["TX-CYB"] if e["source"] == r.SOURCE]
     assert len(cyb) == 1 and cyb[0]["points"] == r.PTS_PRESENCE and cyb[0]["trend"] is False
 

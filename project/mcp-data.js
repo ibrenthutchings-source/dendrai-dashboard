@@ -383,7 +383,7 @@ window.MCP = (function () {
   /** Deterministic 10-K Item 1A year-over-year diff (risk_factor_intel.py). */
   async function fetchRiskFactorChanges(ticker, ctx = {}) {
     // operating_income (annual, dollars) scales the Item 7A market-risk sensitivity.
-    return _post('/edgar/risk-factor-changes', { ticker, operating_income: ctx.operating_income ?? null });
+    return _post('/edgar/risk-factor-changes', { ticker, operating_income: ctx.operating_income ?? null, equity: ctx.equity ?? null });
   }
 
   // ── Server-side recurring Run Loop ─────────────────────────────────────────

@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+import threading
 import warnings
 
 import requests
@@ -63,7 +64,8 @@ XBRL_METRICS = {
     "CurrentAssets": ["AssetsCurrent"],
     "CurrentLiabilities": ["LiabilitiesCurrent"],
     "TotalLiabilities": ["Liabilities"],
-    "StockholdersEquity": ["StockholdersEquity", "StockholdersEquityAttributableToParent"],
+    "StockholdersEquity": ["StockholdersEquity", "StockholdersEquityAttributableToParent",
+                           "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     "RetainedEarnings": ["RetainedEarningsAccumulatedDeficit"],
     "Cash": [
         "CashAndCashEquivalentsAtCarryingValue",
@@ -107,6 +109,13 @@ XBRL_METRICS = {
     "DebtMaturityYear1": ["LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths"],
     "DebtMaturityYear2": ["LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo"],
     "Goodwill": ["Goodwill"],
+    # Contingent liabilities (TX-LIT) and the tax estimate (TX-FRQ). Matter-level amounts are
+    # dimensioned and not in companyfacts; these are the filer's own undimensioned totals.
+    "LossContingencyAccrual": ["LossContingencyAccrualAtCarryingValue"],
+    "LossContingencyPossible": ["LossContingencyEstimateOfPossibleLoss", "LossContingencyRangeOfPossibleLossMaximum"],
+    "UnrecognizedTaxBenefits": ["UnrecognizedTaxBenefits"],
+    "PretaxIncome": ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],
     "IntangiblesNet": ["FiniteLivedIntangibleAssetsNet", "IntangibleAssetsNetExcludingGoodwill"],
     "GoodwillImpairment": ["GoodwillImpairmentLoss", "GoodwillAndIntangibleAssetImpairment"],
 
@@ -309,7 +318,129 @@ def get_company_info(ticker: str) -> tuple[dict, dict]:
     # continuation references in sub["filings"]["files"])
     _merge_extra_filings(sub, cik_padded)
 
+    # A holding-company reorganisation leaves the ticker on a NEW registrant with no
+    # filing history (the history stays under the predecessor's CIK). Detect it from the
+    # successor's own 8-K12B/8-K12G3 and bring the predecessor's filings in.
+    if not _has_form(sub, ("10-K", "10-K/A")):
+        pred = find_predecessor(cik_padded, sub)
+        if pred:
+            _merge_predecessor_filings(sub, cik_padded, pred["cik"])
+            meta["predecessor"] = pred
+
     return meta, sub
+
+
+# ── Successor issuers (holding-company reorganisations) ───────────────────────
+# Rule 12g-3 successors file an 8-K12B / 8-K12G3 naming the predecessor registrant.
+# The ticker moves to the successor's CIK; XBRL history and 10-Ks stay under the
+# predecessor's. Only a registrant with NO 10-K of its own is ever looked up, so an
+# ordinary filer (and a brand-new IPO with no successor form) is untouched.
+
+_SUCCESSOR_FORMS = ("8-K12B", "8-K12G3")
+_PRED_CACHE: dict[str, Optional[dict]] = {}
+_PRED_LOCK = threading.Lock()
+_PRED_NAME_PATTERNS = [
+    # "Exxon Mobil Corporation, a New Jersey corporation and the predecessor registrant"
+    re.compile(r"([A-Z][A-Za-z0-9&.'\u2019\- ]{2,80}?),\s+an?\s+[A-Za-z ]{3,40}?\s+"
+               r"(?:[Cc]orporation|[Cc]ompany|[Ll]imited [Ll]iability [Cc]ompany|[Tt]rust|[Pp]artnership)\s+"
+               r"(?:and\s+)?(?:the\s+|our\s+)?(?:predecessor|former)"),
+    # "Acme Corp. (the \u201cPredecessor\u201d)"
+    re.compile(r"([A-Z][A-Za-z0-9&.'\u2019\- ]{2,80}?)\s*\((?:the\s+)?[\u201c\"']\s*Predecessor"),
+]
+_SUFFIXES = {"corporation": "corp", "incorporated": "inc", "company": "co", "limited": "ltd"}
+
+
+def _has_form(sub: dict, forms: tuple) -> bool:
+    return any(f in forms for f in sub.get("filings", {}).get("recent", {}).get("form", []))
+
+
+def _norm_company(name: str) -> str:
+    words = re.sub(r"[^a-z0-9 ]", " ", (name or "").lower()).split()
+    return " ".join(_SUFFIXES.get(w, w) for w in words)
+
+
+def _predecessor_name(text: str) -> Optional[str]:
+    t = re.sub(r"\s+", " ", text or "")
+    for rx in _PRED_NAME_PATTERNS:
+        m = rx.search(t)
+        if m:
+            return m.group(1).strip(" ,.")
+    return None
+
+
+def _cik_candidates_by_name(name: str) -> list[str]:
+    """CIKs EDGAR's company search returns for a name. The search is a prefix match on the
+    registered name ("EXXON MOBIL CORP"), so the corporate suffix is dropped from the query;
+    the caller still verifies the full normalised name."""
+    stem = re.sub(r"[,.]?\s+(?:corporation|incorporated|company|corp|inc|co|ltd|limited|llc|plc)\.?$", "",
+                  (name or "").strip(), flags=re.I)
+    seen: list[str] = []
+    for q in dict.fromkeys([stem, name]):
+        r = _get_safe(f"{EDGAR_BASE}/cgi-bin/browse-edgar?action=getcompany&company={requests.utils.quote(q)}"
+                      f"&type=10-K&owner=include&count=10&output=atom")
+        if r is None:
+            continue
+        for c in re.findall(r"<cik>0*(\d+)</cik>", r.text or ""):
+            if c not in seen:
+                seen.append(c)
+    return seen[:6]
+
+
+def find_predecessor(cik: str, sub: Optional[dict] = None) -> Optional[dict]:
+    """{cik, name, via, filed} of the predecessor registrant, or None.
+
+    Accepted only when (a) the registrant filed an 8-K12B/8-K12G3 that names a
+    predecessor, and (b) a CIK found by that name has a matching submissions name AND
+    its own 10-K history. A name that cannot be matched to exactly that is not guessed."""
+    cik = str(cik).zfill(10)
+    with _PRED_LOCK:
+        if cik in _PRED_CACHE:
+            return _PRED_CACHE[cik]
+    result: Optional[dict] = None
+    try:
+        if sub is None:
+            r = _get_safe(f"{DATA_BASE}/submissions/CIK{cik}.json")
+            sub = r.json() if r is not None else {}
+        forms = parse_filings(sub, set(_SUCCESSOR_FORMS))
+        fl = sorted([f for lst in forms.values() for f in lst], key=lambda f: f["date"], reverse=True)
+        if fl:
+            name = _predecessor_name(fetch_filing_text(cik, fl[0]))
+            if name:
+                for cand in _cik_candidates_by_name(name):
+                    cand_pad = cand.zfill(10)
+                    if cand_pad == cik:
+                        continue
+                    rr = _get_safe(f"{DATA_BASE}/submissions/CIK{cand_pad}.json")
+                    csub = rr.json() if rr is not None else {}
+                    if _norm_company(csub.get("name", "")) == _norm_company(name) and _has_form(csub, ("10-K", "10-K/A")):
+                        result = {"cik": cand_pad, "name": csub.get("name", name), "filed": fl[0]["date"],
+                                  "via": f"{fl[0]['form']} {fl[0]['date']} ({fl[0]['accession_number']})"}
+                        break
+    except Exception:
+        result = None   # never break a run over a history lookup; the caller just sees no predecessor
+    with _PRED_LOCK:
+        _PRED_CACHE[cik] = result
+    return result
+
+
+def _merge_predecessor_filings(sub: dict, cik: str, pred_cik: str) -> None:
+    """Append the predecessor's filings to sub['filings']['recent'], recording each
+    filing's own CIK in a parallel '_cik' array (accession URLs are CIK-specific)."""
+    r = _get_safe(f"{DATA_BASE}/submissions/CIK{pred_cik}.json")
+    if r is None:
+        return
+    psub = r.json()
+    _merge_extra_filings(psub, pred_cik)
+    new, old = sub["filings"]["recent"], psub["filings"]["recent"]
+    n_new, n_old = len(new.get("form", [])), len(old.get("form", []))
+    for k in set(new) | set(old):
+        if k == "_cik":
+            continue
+        a = new.get(k, [""] * n_new)
+        b = old.get(k, [""] * n_old)
+        if isinstance(a, list) and isinstance(b, list):
+            new[k] = a + b
+    new["_cik"] = [str(cik).zfill(10)] * n_new + [str(pred_cik).zfill(10)] * n_old
 
 
 def _merge_extra_filings(sub: dict, cik_padded: str):
@@ -340,6 +471,7 @@ def parse_filings(sub: dict, form_types: set[str]) -> dict[str, list[dict]]:
     docs   = recent.get("primaryDocument", [])
     items  = recent.get("items", [])  # present on some filings (8-K items)
     descs  = recent.get("primaryDocDescription", [])
+    ciks   = recent.get("_cik", [])    # only present after a predecessor merge
 
     cutoff_str = CUTOFF.strftime("%Y-%m-%d")
     result: dict[str, list[dict]] = {ft: [] for ft in form_types}
@@ -350,14 +482,17 @@ def parse_filings(sub: dict, form_types: set[str]) -> dict[str, list[dict]]:
         date = dates[i] if i < len(dates) else ""
         if date < cutoff_str:
             continue
-        result[form].append({
+        entry = {
             "form": form,
             "date": date,
             "accession_number": accnos[i] if i < len(accnos) else "",
             "primary_document": docs[i] if i < len(docs) else "",
             "description": descs[i] if i < len(descs) else "",
             "items": items[i] if i < len(items) else "",
-        })
+        }
+        if i < len(ciks) and ciks[i]:
+            entry["cik"] = ciks[i]    # the registrant that actually filed it
+        result[form].append(entry)
 
     for ft in result:
         result[ft].sort(key=lambda x: x["date"], reverse=True)
@@ -417,6 +552,7 @@ def fetch_filing_text(cik: str, filing: dict) -> str:
     primary = filing["primary_document"]
     if not acc or not primary:
         return ""
+    cik = filing.get("cik") or cik    # a predecessor's filing lives under the predecessor's CIK
 
     items = _filing_index(cik, acc)
     doc_name = _best_document(items, primary)
@@ -436,7 +572,45 @@ def fetch_filing_text(cik: str, filing: dict) -> str:
 
 # ── XBRL financial data ────────────────────────────────────────────────────────
 
+def _has_annual_facts(result: dict) -> bool:
+    return any(p.get("form") in ("10-K", "10-K/A") and p.get("val") is not None
+               for m in result.values() for p in m.get("data_points", []))
+
+
+def _merge_xbrl(successor: dict, predecessor: dict) -> dict:
+    """Union of two fetch_xbrl_facts results (successor's newest facts + predecessor's
+    history). Duplicate observations of the same period are dropped."""
+    out = dict(predecessor)
+    for metric, rec in successor.items():
+        base = out.get(metric)
+        if base is None:
+            out[metric] = rec
+            continue
+        seen, pts = set(), []
+        for p in sorted(rec["data_points"] + base["data_points"], key=lambda q: (q.get("end", ""), q.get("filed", "")), reverse=True):
+            k = (p.get("start"), p.get("end"), p.get("val"), p.get("fp"), p.get("form"))
+            if k not in seen:
+                seen.add(k)
+                pts.append(p)
+        newest = rec if max((q.get("end", "") for q in rec["data_points"]), default="") >= \
+            max((q.get("end", "") for q in base["data_points"]), default="") else base
+        out[metric] = {**newest, "data_points": pts[:48]}
+    return out
+
+
 def fetch_xbrl_facts(cik: str) -> dict:
+    """XBRL facts for a registrant. When the registrant is a successor issuer with no
+    annual data of its own (holding-company reorganisation), the predecessor's history
+    is merged in (see find_predecessor)."""
+    result = _fetch_xbrl_facts_single(cik)
+    if result and not _has_annual_facts(result):
+        pred = find_predecessor(cik)
+        if pred:
+            result = _merge_xbrl(result, _fetch_xbrl_facts_single(pred["cik"]))
+    return result
+
+
+def _fetch_xbrl_facts_single(cik: str) -> dict:
     """
     Pull structured financial metrics from the XBRL company facts endpoint.
     Returns a dict keyed by metric name.
@@ -898,7 +1072,7 @@ def run(ticker: str, output_dir: Path, max_filings: int):
             "filing_date": filing["date"],
             "accession_number": filing["accession_number"],
             "edgar_url": (
-                f"{EDGAR_BASE}/Archives/edgar/data/{int(cik)}"
+                f"{EDGAR_BASE}/Archives/edgar/data/{int(filing.get('cik') or cik)}"
                 f"/{filing['accession_number'].replace('-','')}"
                 f"/{filing['primary_document']}"
             ),
@@ -919,7 +1093,7 @@ def run(ticker: str, output_dir: Path, max_filings: int):
             "filing_date": filing["date"],
             "accession_number": filing["accession_number"],
             "edgar_url": (
-                f"{EDGAR_BASE}/Archives/edgar/data/{int(cik)}"
+                f"{EDGAR_BASE}/Archives/edgar/data/{int(filing.get('cik') or cik)}"
                 f"/{filing['accession_number'].replace('-','')}"
                 f"/{filing['primary_document']}"
             ),

@@ -62,6 +62,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-REG", 1.0, "contingent", "BIS / DOJ / OFAC enforcement, penalties and licence consequences"),
             ("TX-REV", 0.8, "contingent", "Licence limits or revocation could constrain restricted-market sales"),
             ("TX-FRQ", 0.4, "contingent", "A loss contingency (ASC 450) may need to be accrued or disclosed"),
+            ("TX-LIT", 0.4, "contingent", "Fines, penalties and counterparty claims are a contingent liability"),
             ("TX-OPS", 0.4, "contingent", "Distributor / channel-partner diligence and shipment holds"),
             ("TX-STR", 0.4, "contingent", "Customer and geographic concentration in the affected market"),
         ],
@@ -93,6 +94,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-REG", 0.8, "contingent", "Findings may have to be self-reported to the SEC / DOJ / BIS"),
             ("TX-AUD", 0.6, "contingent", "Scope may widen to controls over financial reporting"),
             ("TX-FRQ", 0.4, "contingent", "Related-party and disclosure implications of what the investigation finds"),
+            ("TX-KEY", 0.5, "contingent", "Findings can force the departure of the executives under review"),
         ],
     },
     "late_filing": {
@@ -110,6 +112,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-GOV", 0.8, "direct", "Tone at the top and board oversight of third-party intermediaries"),
             ("TX-FRQ", 0.6, "contingent", "Books-and-records and internal-accounting-controls provisions apply, and improper payments may be mis-recorded"),
             ("TX-AUD", 0.5, "contingent", "Auditor illegal-acts (AS 2405 / Section 10A) procedures may be triggered"),
+            ("TX-LIT", 0.5, "contingent", "Penalties, disgorgement and monitor costs are a contingent liability"),
         ],
     },
     "antitrust": {
@@ -119,6 +122,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-STR", 0.6, "contingent", "Remedies can constrain M&A, bundling or pricing strategy"),
             ("TX-REV", 0.4, "contingent", "Behavioural remedies or damages claims may affect revenue"),
             ("TX-FRQ", 0.3, "contingent", "Loss-contingency accrual and disclosure judgement"),
+            ("TX-LIT", 0.5, "contingent", "Fines and private damages claims are a contingent liability"),
         ],
     },
     "securities_litigation": {
@@ -127,6 +131,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
             ("TX-REG", 0.8, "direct", "Litigation alleging misleading disclosure; often follows or precedes SEC interest"),
             ("TX-GOV", 0.6, "contingent", "Derivative suits target directors and officers (D&O exposure, board turnover)"),
             ("TX-FRQ", 0.5, "contingent", "Alleged misstatement; contingency accrual and disclosure judgement"),
+            ("TX-LIT", 0.7, "direct", "Damages, settlement and defence costs are a contingent liability"),
         ],
     },
     "whistleblower_fraud": {
@@ -143,6 +148,7 @@ ALLEGATION_TYPES: dict[str, dict] = {
         "routes": [
             ("TX-REG", 1.5, "direct", "Regulator or prosecutor inquiry into the company"),
             ("TX-FRQ", 0.3, "contingent", "Contingency accrual and disclosure judgement"),
+            ("TX-LIT", 0.5, "contingent", "Fines, settlements and costs of responding are a contingent liability"),
         ],
     },
     "transaction": {
@@ -717,7 +723,7 @@ MAX_6K = 8
 
 
 def _edgar_url(cik: str, filing: dict) -> str:
-    return (f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/"
+    return (f"https://www.sec.gov/Archives/edgar/data/{int(filing.get('cik') or cik)}/"
             f"{filing['accession_number'].replace('-', '')}/{filing['primary_document']}")
 
 

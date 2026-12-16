@@ -318,7 +318,26 @@ def compute_financial_ratios(xbrl: dict) -> dict:
     gw_intang_share = _safe_div(gw_intang, assets_now) if gw_intang is not None else None
     gw_impairment_share = _safe_div(gw_imp, assets_now) if gw_imp is not None else None
 
+    # ── Contingent liabilities and the tax estimate (TX-LIT / TX-FRQ rules) ──
+    lc_acc   = near("LossContingencyAccrual")
+    lc_pos   = near("LossContingencyPossible")
+    utb_now  = near("UnrecognizedTaxBenefits")
+    lit_exposure = ((lc_acc or 0.0) + (lc_pos or 0.0)) if (lc_acc is not None or lc_pos is not None) else None
+    eq_pos = equity_now if (equity_now is not None and equity_now > 0) else None
+    pretax_a = _a("PretaxIncome")
+    tax_a = _a("IncomeTaxExpense")
+    pre_now, pre_prev = _latest_near(pretax_a, ref_end), _prev(pretax_a)
+    tax_now, tax_prev = _latest_near(tax_a, ref_end), _prev(tax_a)
+    etr_now  = _safe_div(tax_now, pre_now) if (pre_now and pre_now > 0 and tax_now is not None) else None
+    etr_prev = _safe_div(tax_prev, pre_prev) if (pre_prev and pre_prev > 0 and tax_prev is not None) else None
+
     return {
+        "equity_now":         equity_now,
+        "lit_exposure":       lit_exposure,
+        "lit_exposure_to_equity": _safe_div(lit_exposure, eq_pos) if (lit_exposure is not None and eq_pos) else None,
+        "utb_to_equity":      _safe_div(utb_now, eq_pos) if (utb_now is not None and eq_pos) else None,
+        "etr_now":            etr_now,
+        "etr_swing":          (etr_now - etr_prev) if (etr_now is not None and etr_prev is not None) else None,
         "operating_income_now": op_now,
         "interest_coverage":  interest_coverage,
         "net_debt_ebitda":    _safe_div(net_debt, ebitda) if (net_debt is not None and ebitda and ebitda > 0) else None,
@@ -515,6 +534,7 @@ def build_company_xbrl(ticker: str) -> tuple[dict, dict]:
         "company_name": meta_edgar["company_name"], "cik": meta_edgar["cik"],
         "sic": meta_edgar.get("sic", ""), "sic_description": meta_edgar.get("sic_description", ""),
         "is_private": False, "company_id": company_id,
+        "predecessor": meta_edgar.get("predecessor"),
     }
     return xbrl, meta
 
@@ -2691,6 +2711,8 @@ def run_full_analysis(
         result["sic"]             = sic
         result["sic_description"] = company_meta.get("sic_description", "")
         result["is_private"]      = company_meta.get("is_private", False)
+        # Successor issuer (holding-company reorganisation): history comes from the predecessor's CIK.
+        result["predecessor"]     = company_meta.get("predecessor")
     except Exception as e:
         return {"error": f"Company lookup failed: {e}"}
 

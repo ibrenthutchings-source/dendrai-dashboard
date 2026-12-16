@@ -1257,6 +1257,8 @@ class RiskFactorChangesRequest(BaseModel):
     # Annual operating income in dollars (from the run's XBRL ratios). Optional: only
     # used to scale the Item 7A market-risk sensitivity; without it that item is listed, not scored.
     operating_income: Optional[float] = None
+    # Book equity in dollars: scales the stated litigation exposure the same way.
+    equity: Optional[float] = None
 
 class FullAnalysisRequest(BaseModel):
     ticker: str
@@ -3004,12 +3006,14 @@ _RF_CACHE_MAX = 16
 _RF_CACHE_LOCK = threading.Lock()
 
 
-def _with_market_risk(result: dict, operating_income: Optional[float]) -> dict:
-    """Add the Item 7A evidence, which depends on the caller's operating income,
-    to a COPY of the (cached, shared) result."""
-    extra = filing_text_intel.market_risk_evidence(
-        (result.get("filing_text") or {}).get("market_risk") or {}, operating_income,
-        result.get("_accession", ""))
+def _with_context_evidence(result: dict, operating_income: Optional[float], equity: Optional[float]) -> dict:
+    """Add the evidence that depends on the caller's financials (Item 7A sensitivity scaled to
+    operating income; litigation exposure scaled to equity) to a COPY of the cached result."""
+    ft = result.get("filing_text") or {}
+    acc = result.get("_accession", "")
+    extra = filing_text_intel.market_risk_evidence(ft.get("market_risk") or {}, operating_income, acc)
+    for tx, items in filing_text_intel.litigation_evidence(ft.get("litigation") or {}, equity, acc).items():
+        extra.setdefault(tx, []).extend(items)
     if not extra:
         return result
     evidence = {tx: list(items) for tx, items in (result.get("evidence") or {}).items()}
@@ -3038,7 +3042,7 @@ def edgar_risk_factor_changes(req: RiskFactorChangesRequest):
             if hit is not None:
                 _RF_CACHE.move_to_end(key)
         if hit is not None:
-            return {**_with_market_risk(hit, getattr(req, "operating_income", None)), "ticker": req.ticker.upper(), "cached": True}
+            return {**_with_context_evidence(hit, getattr(req, "operating_income", None), getattr(req, "equity", None)), "ticker": req.ticker.upper(), "cached": True}
         cur_text = fetch_filing_text(meta["cik"], filings[0]) or ""
         pri_text = fetch_filing_text(meta["cik"], filings[1]) if len(filings) > 1 else ""
         result = risk_factor_intel.analyze(
@@ -3064,7 +3068,7 @@ def edgar_risk_factor_changes(req: RiskFactorChangesRequest):
             _RF_CACHE[key] = result
             while len(_RF_CACHE) > _RF_CACHE_MAX:
                 _RF_CACHE.popitem(last=False)
-        return _with_market_risk(result, getattr(req, "operating_income", None))
+        return _with_context_evidence(result, getattr(req, "operating_income", None), getattr(req, "equity", None))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:

@@ -26,6 +26,16 @@ regex over the filing text (no LLM); every point traces to a sentence and a numb
         language ("a breach could result in...") and "we were in compliance" are
         not evidence of a breach.
 
+    Litigation & contingent liabilities  TX-LIT
+        Legal proceedings the 10-K actually describes (class actions, subpoenas,
+        complaints) and the exposure it states in dollars (accrued, "reasonably possible"
+        loss; damages SOUGHT count at half weight because plaintiffs' demands are
+        inflated), scaled to book equity. "Not a party to any material legal
+        proceedings" is assessed and benign. Generic "we may be sued from time to time"
+        language is ignored. Securities-fraud / bribery / antitrust matters are scored
+        for the regulatory categories by allegation_intel; this pass adds the
+        contingent-LIABILITY view of the same filing.
+
 Honest limits are returned in the result (status / flags), not hidden.
 """
 from __future__ import annotations
@@ -38,6 +48,7 @@ import risk_taxonomy as rt
 SRC_CONC = "10-K customer/supplier concentration"
 SRC_7A = "10-K Item 7A"
 SRC_COV = "10-K debt covenants"
+SRC_LIT = "10-K legal proceedings"
 
 _UNIT = {"billion": 1e9, "million": 1e6, "thousand": 1e3}
 
@@ -267,6 +278,93 @@ def _cov_evidence(c: dict, accession: str) -> dict[str, list[dict]]:
     return out
 
 
+# ── Litigation ──────────────────────────────────────────────────────────────
+_NO_PROC = re.compile(r"(?:not|no longer)\s+(?:currently\s+|presently\s+)?(?:a\s+)?party\s+to\s+any\s+(?:material\s+)?(?:pending\s+)?legal\s+proceedings?|"
+                      r"no\s+(?:material\s+)?(?:pending\s+)?legal\s+proceedings?|"
+                      r"not\s+(?:currently\s+|presently\s+)?(?:involved|subject)\s+(?:in|to)\s+any\s+(?:material\s+)?(?:pending\s+)?(?:legal|litigation)", re.I)
+_MATTER = re.compile(r"class action|putative class|derivative (?:action|suit|complaint|lawsuit)|"
+                     r"(?:filed|served|received)\s+(?:a|an)\s+(?:complaint|lawsuit|subpoena|civil investigative demand|demand letter|arbitration)|"
+                     r"\bsubpoena|civil investigative demand|wells notice|"
+                     r"(?:lawsuit|complaint|suit|action)\s+(?:was|were|has been|have been)\s+filed|"
+                     r"arbitration (?:demand|proceeding)|(?:jury|court) (?:verdict|awarded|ordered)", re.I)
+# Dollar amounts count only in sentences that are about a legal matter. Tax interest and penalties,
+# inventory / warranty reserves, leases and restructuring accruals are NOT litigation.
+_LIT_CTX = re.compile(r"litigation|lawsuit|legal (?:matter|proceeding|claim|action|settlement)|class action|settlement (?:of|with|agreement)|"
+                      r"\binvestigation|damages|arbitration|verdict|loss contingenc", re.I)
+_NOT_LIT = re.compile(r"\btax(?:es|ation)?\b|inventory|warranty|purchase (?:obligation|commitment)|\blease|restructuring|"
+                      r"product return|insurance claims?|unrecognized", re.I)
+# MD&A sentences about a CHANGE in a legal accrual / income line are not the exposure itself.
+_CHANGE = re.compile(r"\b(?:increase[sd]?|decrease[sd]?|reduction|reduced|lapping|compared (?:to|with)|as compared|higher|lower|"
+                     r"favorable|unfavorable|income|gains?)\b", re.I)
+# A described matter has a procedural fact in it; a risk-factor bullet ("litigation, including class
+# action lawsuits;") does not.
+_PROCEDURAL = re.compile(r"pending|\bfiled\b|\bserved\b|\breceived\b|alleg|captioned|\bcourt\b|dismiss|appeal|certif|plaintiff|"
+                         r"defendant|named as|\bv\.|jury|settle", re.I)
+_POSSIBLE = re.compile(r"reasonably possible|possible loss|range of (?:reasonably )?possible|loss in excess of", re.I)
+_SOUGHT = re.compile(r"\bseek(?:s|ing)?\b|\bdemand(?:s|ed|ing)?\b|damages of|in excess of", re.I)
+_ACCRUAL = re.compile(r"accru|\breserve[sd]?\b|recorded (?:a |an )?(?:charge|liability|provision)", re.I)
+_BOILER = re.compile(r"from time to time|ordinary course", re.I)
+_LIT_HYP = re.compile(r"\b(?:could|may|might|would|if|whether|potential(?:ly)?)\b", re.I)
+
+
+def litigation(text: str) -> dict:
+    matters: list[str] = []
+    no_proc = False
+    exp = {"possible": None, "accrual": None, "sought": None}
+    for s in _sentences(text):
+        if len(s) > 900:
+            continue
+        if _NO_PROC.search(s) and "legal" in s.lower():
+            no_proc = True
+            continue
+        if _BOILER.search(s) and not _MONEY.search(s):
+            continue
+        hyp = bool(_LIT_HYP.search(s))
+        if not hyp and _MATTER.search(s) and _PROCEDURAL.search(s) and len(s) >= 45 and not s.lstrip().startswith(("•", "-", "·")) \
+                and len(matters) < 40:
+            matters.append(s[:300])
+        # "range of reasonably possible loss ... $X" is a contingency by itself, even with no
+        # litigation word in the sentence; "reasonably possible" without a LOSS is not.
+        ctx = _LIT_CTX.search(s) or (_POSSIBLE.search(s) and re.search(r"\bloss", s, re.I))
+        if ctx and not _NOT_LIT.search(s) and _MONEY.search(s) and not (hyp and not _POSSIBLE.search(s)) \
+                and (_POSSIBLE.search(s) or not _CHANGE.search(s)):
+            amt = max((float(n.replace(",", "")) * _UNIT[u.lower()] for n, u in _MONEY.findall(s)), default=None)
+            kind = "possible" if _POSSIBLE.search(s) else "accrual" if _ACCRUAL.search(s) else "sought" if _SOUGHT.search(s) else None
+            if kind and amt and (exp[kind] is None or amt > exp[kind]["amount"]):
+                exp[kind] = {"amount": amt, "sentence": s[:300]}
+    status = "matters" if matters else "no_proceedings" if no_proc else "none_found"
+    return {"status": status, "n_matters": len(matters), "matters": matters[:5], "exposure": exp}
+
+
+def litigation_evidence(lit: dict, equity: Optional[float], accession: str = "") -> dict[str, list[dict]]:
+    """Scale the stated exposure to book equity (per request: equity is the caller's)."""
+    exp = (lit or {}).get("exposure") or {}
+    cands = [(v["amount"] * (0.5 if k == "sought" else 1.0), k, v) for k, v in exp.items() if v]
+    try:
+        eq = float(equity) if equity is not None else None
+    except (TypeError, ValueError):
+        eq = None
+    if not cands or not eq or eq <= 0:
+        return {}
+    amt, kind, v = max(cands, key=lambda c: c[0])
+    pts, share = rt.lit_scale_points(amt / eq)
+    word = {"possible": "reasonably-possible loss", "accrual": "accrued liability", "sought": "damages sought (half weight)"}[kind]
+    return {"TX-LIT": [rt.ev(SRC_LIT, f"Stated litigation {word} ${v['amount'] / 1e6:,.0f}M = {share} of equity", pts,
+                             observed={"accession": accession, "value": v["sentence"]})]}
+
+
+def _lit_evidence(lit: dict, accession: str) -> dict[str, list[dict]]:
+    obs = lambda v: {"accession": accession, "value": v}
+    out: dict[str, list[dict]] = {}
+    n = lit["n_matters"]
+    if n:
+        pts = 1.0 if n >= 25 else 0.6 if n >= 8 else 0.3 if n >= 4 else 0.0
+        out["TX-LIT"] = [rt.ev(SRC_LIT, f"{n} litigation / investigation matter(s) described in the 10-K", pts, observed=obs(lit["matters"][:2]))]
+    elif lit["status"] == "no_proceedings":
+        out["TX-LIT"] = [rt.ev(SRC_LIT, "10-K states no material legal proceedings", 0.0, observed=obs(True))]
+    return out
+
+
 def analyze(text: str, filing_date: str = "", accession: str = "") -> dict:
     """Cacheable part: everything that depends only on the filing. Market-risk
     scoring needs the caller's operating income, so it is added separately via
@@ -277,7 +375,9 @@ def analyze(text: str, filing_date: str = "", accession: str = "") -> dict:
     cov = covenants(text)
     out["covenants"] = cov
     out["market_risk"] = market_risk(text)
-    for part in (_conc_evidence(conc, accession), _cov_evidence(cov, accession)):
+    lit = litigation(text)
+    out["litigation"] = lit
+    for part in (_conc_evidence(conc, accession), _cov_evidence(cov, accession), _lit_evidence(lit, accession)):
         for tx, items in part.items():
             out["evidence"].setdefault(tx, []).extend(items)
     if cov["breach"]:

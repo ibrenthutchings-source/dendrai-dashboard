@@ -189,6 +189,7 @@ _ROLE_PATTERNS = {
     "ceo": r"chief executive officer|\bceo\b|principal executive officer",
     "cfo": r"chief financial officer|\bcfo\b|principal financial officer",
     "cao": r"chief accounting officer|principal accounting officer|\bcontroller\b",
+    "coo": r"chief operating officer|\bcoo\b",
     "audit_committee": r"audit committee",
     "chair": r"chair(man|woman|person)? of the board|board chair|lead independent director",
     "director": r"\bdirector\b|board of directors",
@@ -205,10 +206,17 @@ def extract_5_02_details(text: str) -> dict:
     appointment = bool(re.search(_APPOINT, t))
     disagreement = bool(re.search(r"disagreement", t)) and not re.search(r"\bno\s+(such\s+)?disagreements?\b|not\s+(the\s+result\s+of|due to|because of)\s+(any\s+)?disagreement", t)
     comp_only = bool(re.search(r"compensat|employment agreement|retention (award|bonus)|equity award", t)) and not departure and not appointment
+    # Planned vs sudden: a retirement with a named successor is a managed hand-over; a
+    # termination / immediate resignation / interim stand-in is not.
+    unplanned = departure and bool(re.search(
+        r"terminat|removed|effective immediately|without cause|for cause|\bresign|will leave|leave the company", t)) \
+        and not re.search(r"\bretire", t)
+    interim = bool(re.search(r"\binterim\b|\bacting\s+(?:chief|ceo|cfo|president)", t))
     return {
         "paragraphs": paragraphs, "roles": roles,
         "departure": departure, "appointment": appointment,
         "disagreement": disagreement, "compensation_only": comp_only,
+        "unplanned": unplanned, "interim": interim,
     }
 
 
@@ -309,6 +317,17 @@ def _routes_for_item(item: str, details: Optional[dict]) -> tuple[list[tuple[str
                 routes.append(("TX-FRQ", 0.8, "CFO / accounting-officer departure — financial-reporting continuity"))
                 routes.append(("TX-AUD", 0.8, "Departure of an ICFR-owning officer"))
                 routes.append(("TX-GOV", 0.6, "Senior officer departure"))
+            # Key-person / succession view of the same departure (independent of the governance view).
+            if r["ceo"]:
+                routes.append(("TX-KEY", 1.5 if details.get("unplanned") else 0.8,
+                               "CEO departure — sudden, no managed hand-over" if details.get("unplanned")
+                               else "CEO departure — transition risk"))
+            elif r["cfo"] or r["cao"]:
+                routes.append(("TX-KEY", 1.0 if details.get("unplanned") else 0.5,
+                               "CFO / accounting-officer departure — sudden" if details.get("unplanned")
+                               else "CFO / accounting-officer departure — transition risk"))
+            elif r.get("coo"):
+                routes.append(("TX-KEY", 0.6 if details.get("unplanned") else 0.4, "COO departure — operating leadership change"))
             if r["audit_committee"]:
                 routes.append(("TX-AUD", 0.5, "Audit-committee membership change"))
             if details["disagreement"]:
@@ -323,6 +342,8 @@ def _routes_for_item(item: str, details: Optional[dict]) -> tuple[list[tuple[str
             routes.append(("TX-GOV", 0.0, "Board refreshment — new director appointed"))
         elif details["appointment"] and not details["compensation_only"]:
             routes.append(("TX-GOV", 0.3, "Leadership transition (new appointment)"))
+            if details.get("interim") and (r["ceo"] or r["cfo"]):
+                routes.append(("TX-KEY", 0.5, "Interim / acting CEO or CFO — succession not settled"))
             if r["cfo"] or r["cao"]:
                 routes.append(("TX-FRQ", 0.3, "New CFO / accounting officer — transition risk to reporting"))
         elif details["compensation_only"]:
@@ -418,6 +439,7 @@ def aggregate_evidence(events: list[dict], today: Optional[date] = None) -> dict
     unrouted: list[dict] = []
     per_cat_total: dict[str, float] = {}
     gov_5_02_dates: list[str] = []
+    key_dates: list[str] = []      # C-suite departures (one per filing)
     rotation = {"departures_12m": 0, "departures_24m": 0, "appointments_12m": 0, "appointments_24m": 0}
     say_on_pay: Optional[dict] = None
 
@@ -444,6 +466,8 @@ def aggregate_evidence(events: list[dict], today: Optional[date] = None) -> dict
             if f in ("forces_gate_signoff", "auditor_change_p1", "disagreement_departure", "bankruptcy",
                      "say_on_pay_failed", "say_on_pay_low", "vote_failed"):
                 gate_flags.append({"flag": f, "accession": acc, "date": d, "items": e.get("items", "")})
+        if any(r["item"] == "5.02" and r["tx"] == "TX-KEY" and "departure" in r["rationale"] for r in rr["routes"]):
+            key_dates.append(d)
         for r in rr["routes"]:
             if r["item"] == "5.02":
                 gov_5_02_dates.append(d)
@@ -465,6 +489,11 @@ def aggregate_evidence(events: list[dict], today: Optional[date] = None) -> dict
         evidence.setdefault("TX-GOV", []).append(rt.ev(
             "SEC 8-K", f"{len(recent)} Item 5.02 filings within 12 months — compressed turnover pattern",
             0.8, trend=True, observed={"count": len(recent)}))
+    key_recent = [d for d in key_dates if recency_weight(d, today) >= 0.5]
+    if len(key_recent) >= 2:
+        evidence.setdefault("TX-KEY", []).append(rt.ev(
+            "SEC 8-K", f"{len(key_recent)} CEO / CFO / COO departure filings within 12 months — leadership bench is thin",
+            0.8, trend=True, observed={"count": len(key_recent)}))
     if rotation["departures_12m"] >= 3:
         evidence.setdefault("TX-GOV", []).append(rt.ev(
             "SEC 8-K", f"{rotation['departures_12m']} director departures within 12 months — board instability",
