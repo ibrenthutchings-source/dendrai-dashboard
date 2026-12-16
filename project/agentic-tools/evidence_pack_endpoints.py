@@ -48,6 +48,7 @@ async def get_evidence_pack(run_id: int, current_user: dict = Depends(require_sc
     objectives = db.get_audit_objectives_for_run(run_id)
     approval_tasks = db.get_approval_tasks_for_run(run_id)
     loop_log = db.get_loop_log_for_run(run_id)
+    internal_registers = db.get_run_register_snapshot(run_id)   # None when the run did not use the registers signal
 
     rac_artifacts = {}
     for fw in risks_as_code.SUPPORTED_FRAMEWORKS:
@@ -142,5 +143,6 @@ async def get_evidence_pack(run_id: int, current_user: dict = Depends(require_sc
         },
         "audit_report": audit_report,
         "loop_log": loop_log,
+        "internal_registers": internal_registers,
         "caveats": caveats,
     }

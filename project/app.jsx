@@ -484,6 +484,7 @@ function App() {
   const gateResRef = useRef({});
   const runIdRef = useRef(null);
   const loopLogRef = useRef([]);
+  const registerSnapshotRef = useRef(null);   // what the internal registers said when this run scored them
   const manualAuditsRef = useRef([]);
 
   // Auto-generated Risk-as-Code YAML after each loop completion
@@ -1559,6 +1560,7 @@ function App() {
     setLoopLog([]);
     runIdRef.current = null;
     loopLogRef.current = [];
+    registerSnapshotRef.current = null;
     manualAuditsRef.current = [];
     setStageState({});
     setOutput({});
@@ -2039,6 +2041,7 @@ function App() {
         if (mcpResult.predecessor) {
           _evidenceGaps.push(`Successor registrant: ${cfg.ticker} now trades under a new holding company with no filing history of its own — financials and 10-K evidence come from the predecessor ${mcpResult.predecessor.name} (CIK ${mcpResult.predecessor.cik}), identified from its ${mcpResult.predecessor.via}`);
         }
+        registerSnapshotRef.current = _eventRouting.internalRegisters || null;
         _evidenceGaps.forEach(g => log(`Evidence gap: ${g}`));
 
         // Segment/geography-specific risks (segment_risk_tool.py, Coverage Cube
@@ -2528,6 +2531,7 @@ function App() {
           objectives: stage3Objectives,
           cem_events: _capturedCemEvents,
           manual_audits: manualAuditsRef.current,
+          internal_registers: registerSnapshotRef.current,
         }),
       }).catch(() => {});
 
@@ -2617,6 +2621,7 @@ function App() {
     setNarrativeResult(null);
     runIdRef.current = null;
     loopLogRef.current = [];
+    registerSnapshotRef.current = null;
     manualAuditsRef.current = [];
     setGovData(null);
     setGovPeerData(null);

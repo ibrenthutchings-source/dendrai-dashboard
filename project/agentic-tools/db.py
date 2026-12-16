@@ -792,6 +792,16 @@ CREATE TABLE IF NOT EXISTS loop_log_entries (
 );
 CREATE INDEX IF NOT EXISTS idx_loop_log_run ON loop_log_entries (run_id, logged_at);
 
+-- Point-in-time copy of what the tenant's vendor / AI registers said when a run scored them
+-- (internal_register_intel). The registers are overwritten in place (renewing a SOC 2 report clears a
+-- lapsed status), so without this a run's register-driven evidence cannot be re-checked later.
+-- payload = {evidence, gaps, summary, as_of, scope}. One row per run; a re-persist replaces it.
+CREATE TABLE IF NOT EXISTS run_register_snapshots (
+    run_id      INT         PRIMARY KEY REFERENCES risk_loop_runs(id),
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload     JSONB       NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS token_usage_sessions (
     id                       SERIAL PRIMARY KEY,
     session_name             VARCHAR(128) NOT NULL UNIQUE,
@@ -6012,6 +6022,37 @@ def save_loop_log(run_id: int, entries: list) -> None:
                     rows,
                 )
     _run(_do)
+
+
+def save_run_register_snapshot(run_id: int, payload: dict) -> bool:
+    """Keep what the internal registers said at scoring time. Empty/absent payload saves nothing."""
+    if not payload:
+        return False
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO run_register_snapshots (run_id, payload) VALUES (%s, %s)
+                    ON CONFLICT (run_id) DO UPDATE SET payload = EXCLUDED.payload, captured_at = NOW()
+                    """,
+                    (run_id, json.dumps(payload)),
+                )
+        return True
+    return bool(_run(_do))
+
+
+def get_run_register_snapshot(run_id: int) -> Optional[dict]:
+    def _do():
+        with _conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT captured_at, payload FROM run_register_snapshots WHERE run_id = %s", (run_id,))
+                row = cur.fetchone()
+                if not row:
+                    return None
+                payload = row[1] if isinstance(row[1], dict) else json.loads(row[1])
+                return {"captured_at": row[0].isoformat() if row[0] else None, **payload}
+    return _run(_do)
 
 
 def get_loop_log_for_run(run_id: int) -> list:

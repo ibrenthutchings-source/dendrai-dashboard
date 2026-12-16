@@ -125,3 +125,42 @@ def test_endpoint_respects_screen_permissions(monkeypatch):
     assert any("Vendor register not readable" in g for g in r["gaps"])
     admin = a.internal_register_evidence({"id": 1, "role": "admin"})
     assert "TX-3PR" in admin["evidence"]
+
+
+# ── point-in-time persistence with the run ───────────────────────────────────
+def test_persist_endpoint_saves_register_snapshot_only_when_present(monkeypatch):
+    import api_server as a
+    saved = {}
+    monkeypatch.setattr(a.db, "is_available", lambda: True)
+    for fn in ("save_loop_log", "save_audit_objectives", "save_manual_audits", "save_cem_event_risk_links"):
+        monkeypatch.setattr(a.db, fn, lambda *x, **k: None)
+    monkeypatch.setattr(a.db, "save_cem_events", lambda *x, **k: [])
+    monkeypatch.setattr(a, "_embed_new_cem_root_causes", lambda *x, **k: None)
+    monkeypatch.setattr(a.db, "save_run_register_snapshot", lambda rid, p: saved.update({rid: p}) or True)
+
+    snap = iri.analyze([V("A", expires="2026-01-01")], [], [], TODAY)
+    out = a.persist_loop_completion(a.LoopPersistRequest(run_id=5, internal_registers=snap))
+    assert out["internal_registers"] is True and saved[5]["evidence"]["TX-3PR"]
+    saved.clear()
+    out = a.persist_loop_completion(a.LoopPersistRequest(run_id=6))
+    assert out["internal_registers"] is False and saved == {}
+
+
+def test_save_snapshot_ignores_empty_payload_and_upserts(monkeypatch):
+    import db
+    calls = []
+
+    class Cur:
+        def execute(self, sql, args=None): calls.append((sql, args))
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    class Conn(Cur):
+        def cursor(self): return Cur()
+
+    monkeypatch.setattr(db, "_conn", lambda: Conn())
+    monkeypatch.setattr(db, "_run", lambda fn: fn())
+    assert db.save_run_register_snapshot(1, None) is False and calls == []
+    assert db.save_run_register_snapshot(1, {"evidence": {}, "gaps": ["x"]}) is True
+    sql, args = calls[0]
+    assert "ON CONFLICT (run_id) DO UPDATE" in sql and args[0] == 1 and '"gaps"' in args[1]

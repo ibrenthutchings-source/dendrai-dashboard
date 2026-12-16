@@ -1320,6 +1320,8 @@ class LoopPersistRequest(BaseModel):
     objectives: List[Any] = []
     cem_events: List[Any] = []
     manual_audits: List[Any] = []
+    # internal_register_intel response for this run (opt-in signal); None when the run did not use it.
+    internal_registers: Optional[Dict[str, Any]] = None
 
 
 # ── Utility ────────────────────────────────────────────────────────────────────
@@ -3241,6 +3243,7 @@ def persist_loop_completion(req: LoopPersistRequest):
     new_cem_rows = db.save_cem_events(req.run_id, req.cem_events)
     _embed_new_cem_root_causes(req.run_id, new_cem_rows)
     db.save_manual_audits(req.run_id, req.manual_audits)
+    registers_saved = db.save_run_register_snapshot(req.run_id, req.internal_registers) if req.internal_registers else False
 
     # Resolve CEM events → structured risk/control FK edges (graph layer)
     try:
@@ -3255,6 +3258,7 @@ def persist_loop_completion(req: LoopPersistRequest):
         "objectives": len(req.objectives),
         "cem_events": len(req.cem_events),
         "manual_audits": len(req.manual_audits),
+        "internal_registers": registers_saved,
     }
 
 
