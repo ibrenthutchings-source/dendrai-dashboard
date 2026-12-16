@@ -130,7 +130,7 @@ function buildSignalEvidence(allSigs, rssSigs) {
 // Wait (bounded) for the DEF 14A and SEC comment-letter fetches and fold their
 // evidence in. A timeout or failure is recorded as an evidence gap — the
 // affected categories then stay "Not assessed" rather than getting a default.
-async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null, allegP = null, mktP = null) {
+async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, gaps, sink = {}, timeoutMs = 90000, onSource = null, allegP = null, mktP = null, regP = null) {
   // Each source is folded in THE MOMENT it settles (onSource fires per source, so the
   // intake panel and progress bar update live) and evidence that arrived before the
   // deadline is kept — a slow source no longer discards the ones that finished.
@@ -190,6 +190,16 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
       const n = Object.values(v.evidence || {}).reduce((a, x) => a + x.length, 0);
       note("mkt", true, n ? `${n} item(s) scored` : `${v.form4?.filings_read ?? 0} Form 4 read, nothing notable`, v.evidence);
     }),
+    // The tenant's own vendor (SOC 2) and AI-system registers. Opt-in per run ("Vendor & AI registers" signal) because the
+    // registers carry no ticker and describe only the audited company. A register the user cannot read comes back as a gap.
+    track("reg", regP, (r) => {
+      if (!r.ok) { gaps.push(`Internal registers unavailable: ${r.reason?.message || "error"}`); return note("reg", false, r.reason?.message || "error"); }
+      const v = r.value || {};
+      sink.internalRegisters = v;
+      (v.gaps || []).forEach(g => gaps.push(`Internal registers: ${g}`));
+      const n = Object.values(v.evidence || {}).reduce((a, x) => a + x.length, 0);
+      note("reg", true, n ? `${n} item(s) scored` : `${v.summary?.vendors ?? 0} vendor(s), ${v.summary?.ai_systems ?? 0} AI system(s) — nothing adverse`, v.evidence);
+    }),
     track("peers", peerP, (r) => {
       if (!r.ok) { gaps.push(`SIC peer comparison unavailable: ${r.reason?.message || "error"}`); return note("peers", false, r.reason?.message || "error"); }
       const pc = RISK_ENGINE.peerEvidence(subject, r.value?.peers, `SIC ${r.value?.sic || ""} peers`.replace("  ", " "));
@@ -202,7 +212,7 @@ async function awaitGovernanceEvidence(proxyP, commentP, rfP, peerP, subject, ga
   const outcome = await Promise.race([Promise.all(jobs).then(() => "done"), timeout]);
   if (outcome === "timeout") {
     closed = true;
-    const late = ["proxy", "comment", "rf", "peers", "alleg", "mkt"].filter(k => !finished.has(k));
+    const late = ["proxy", "comment", "rf", "peers", "alleg", "mkt", "reg"].filter(k => !finished.has(k));
     if (late.length) {
       gaps.push(`${late.join(" / ")} did not finish within ${timeoutMs / 1000}s — the register rests on the sources that did; late results are not scored`);
       late.forEach(k => { try { onSource && onSource(k, { ok: false, detail: "timed out", map: null }); } catch { /* ignore */ } });
@@ -1540,6 +1550,7 @@ function App() {
           || (m.id === "comp" && (!signalSet.has("industry") || rssEnabledFeeds.length === 0))
           || (m.id === "fred" && !signalSet.has("fred"))
           || (["rf", "k8", "proxy", "comment", "rfc", "peers", "alleg", "mkt"].includes(m.id) && (cfg.isPrivate || /^PVT-/i.test(cfg.ticker || "")))
+          || (m.id === "reg" && !signalSet.has("registers"))
           || (m.id === "rf" && !signalSet.has("edgar"));
         return { ...m, status: off ? "skipped" : "pending", note: off ? "not applicable / switched off" : undefined };
       }),
@@ -1602,6 +1613,9 @@ function App() {
 
     // A replay answers every collection call from the stored snapshot; a live run hits the network.
     const API = replayRef.current ? MCP.replayApi(replayRef.current) : MCP;
+    // Opt-in: the registers describe the audited company only, so they never ride along on an arbitrary ticker.
+    const _regPromise = (mcpMode && signalSet.has("registers")) ? API.fetchInternalRegisters() : null;
+    if (_regPromise) _regPromise.catch(() => {});
 
     if (mcpMode) {
       // ── MCP mode: delegate all ingestion to Python predictive analytics server ──
@@ -1962,7 +1976,7 @@ function App() {
         setGovLoading(true);
         setGovFetchError(null);
         setGovPeerError(null);
-        ["proxy", "comment", "rfc", "peers"].forEach(k => mile(k, "active"));
+        ["proxy", "comment", "rfc", "peers", ...(signalSet.has("registers") ? ["reg"] : [])].forEach(k => mile(k, "active"));
         const _peerPromise = (_peerP = API.fetchPeerBenchmarks(cfg.ticker));
         _proxyPromise = API.fetchProxyData(cfg.ticker);
         _commentPromise = API.fetchCommentLetters(cfg.ticker);
@@ -2003,16 +2017,24 @@ function App() {
         if (!isPrivateTicker) {
           setLiveStatus("Waiting for DEF 14A / SEC comment letters…");
           // Each source is folded into the register (and checked off) the moment it lands.
-          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers", alleg: "alleg", mkt: "mkt" };
+          const _govMile = { proxy: "proxy", comment: "comment", rf: "rfc", peers: "peers", alleg: "alleg", mkt: "mkt", reg: "reg" };
           await awaitGovernanceEvidence(_proxyPromise, _commentPromise, _rfPromise, _peerP,
             { grossMargin: mcpResult.financial_ratios?.gross_margin, revGrowth: mcpResult.financial_ratios?.revenue_growth,
               mscore: mcpResult.beneish_mscore?.m_score, zscore: mcpResult.altman_zscore?.z_score },
             _evidenceGaps, _eventRouting, 90000, (key, r) => {
               if (r.map) { evidenceMaps.push(r.map); publishIntake(evidenceMaps, currentRssSignals); }
               mile(_govMile[key], r.ok ? "done" : "failed", r.detail);
-            }, _allegPromise, _mktPromise);
+            }, _allegPromise, _mktPromise, _regPromise);
         } else {
           _evidenceGaps.push("Private company: no SEC filings, proxy or comment letters — filing-based categories are Not assessed");
+          // The internal registers do not depend on SEC filings, so they still apply to a private audited company.
+          if (_regPromise) {
+            mile("reg", "active");
+            await awaitGovernanceEvidence(null, null, null, null, {}, _evidenceGaps, _eventRouting, 90000, (key, r) => {
+              if (r.map) { evidenceMaps.push(r.map); publishIntake(evidenceMaps, currentRssSignals); }
+              mile("reg", r.ok ? "done" : "failed", r.detail);
+            }, null, null, _regPromise);
+          }
         }
         if (mcpResult.predecessor) {
           _evidenceGaps.push(`Successor registrant: ${cfg.ticker} now trades under a new holding company with no filing history of its own — financials and 10-K evidence come from the predecessor ${mcpResult.predecessor.name} (CIK ${mcpResult.predecessor.cik}), identified from its ${mcpResult.predecessor.via}`);

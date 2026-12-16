@@ -126,6 +126,7 @@ import icfr_intel
 import filing_text_intel
 import allegation_intel
 import market_signals_intel
+import internal_register_intel
 import embedding_util
 import control_plane
 import manual_financials_tool
@@ -3109,6 +3110,30 @@ def edgar_market_signals(req: TickerRequest):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/internal/register-evidence")
+def internal_register_evidence(current_user: Dict[str, Any] = Depends(auth_endpoints.get_current_user)):
+    """Taxonomy evidence from the tenant's own vendor (SOC 2) and AI-system registers
+    (internal_register_intel). The registers carry no ticker, so the Run Loop calls this only when the
+    reviewer ticks "Internal registers" for a run on the audited company. Each register is included only if
+    the caller may read its screen; one they cannot read is reported as a gap, never as clean."""
+    if not db.is_available():
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    def _can_read(screen: str) -> bool:
+        if current_user.get("role") == "admin":
+            return True
+        entry = auth_db.get_effective_screen_permissions(
+            current_user["id"], current_user.get("role", "user")).get(screen)
+        return entry is None or bool(entry.get("can_read", True))
+
+    v_ok, a_ok = _can_read("vendor_risk"), _can_read("ai_governance")
+    return internal_register_intel.analyze(
+        db.list_vendor_risk_profiles() if v_ok else [],
+        db.list_ai_systems() if a_ok else [],
+        db.list_ai_shadow_candidates("pending") if a_ok else [],
+        vendors_visible=v_ok, ai_visible=a_ok)
 
 
 @app.get("/edgar/proxy/{ticker}")

@@ -12,6 +12,7 @@ const CFG_SIGNAL_OPTS = [
   { id: "internal",  name: "Internal KRIs", sub: "Control data" },
   { id: "fred",      name: "FRED Macro",    sub: "Economic" },
   { id: "incidents", name: "Incidents",     sub: "Near-misses" },
+  { id: "registers", name: "Vendor & AI registers", sub: "Audited company only" },
 ];
 
 function ConfigCard({ title, sub, right, children }) {
@@ -424,7 +425,7 @@ function ConfigScreen({
 
         {/* ---- Signal Sources ---- */}
         <ConfigCard title="Signal Sources" sub="Feeds ingested at Stage 1 of the loop."
-          right={<span className="mono" style={{fontSize:10, color:"var(--ink-3)"}}>{signalSet.size}/6</span>}>
+          right={<span className="mono" style={{fontSize:10, color:"var(--ink-3)"}}>{signalSet.size}/{CFG_SIGNAL_OPTS.length}</span>}>
           <div className="sig-grid">
             {CFG_SIGNAL_OPTS.map(s => (
               <button key={s.id} className={"sig" + (signalSet.has(s.id) ? " on" : "")} onClick={() => toggleSig(s.id)}>

@@ -35,6 +35,7 @@ export const INTAKE_MILESTONES = [
   { id: "rfc",   label: "Item 1A / 9A changes" },
   { id: "alleg", label: "Allegations & enforcement" },
   { id: "mkt",   label: "Insider trades & 13D" },
+  { id: "reg",   label: "Internal registers" },
   { id: "peers", label: "SIC peers" },
 ];
 

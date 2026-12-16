@@ -380,6 +380,11 @@ window.MCP = (function () {
     return _post('/edgar/market-signals', { ticker });
   }
 
+  /** Tenant's own vendor (SOC 2) + AI-system registers as taxonomy evidence (internal_register_intel.py). Opt-in per run. */
+  async function fetchInternalRegisters() {
+    return _post('/internal/register-evidence', {});
+  }
+
   /** Allegations / investigations / enforcement with stated impact per risk (allegation_intel.py). */
   async function fetchAllegations(ticker) {
     return _post('/edgar/allegations', { ticker });
@@ -437,6 +442,7 @@ window.MCP = (function () {
       fetchRiskFactorChanges:   answer('rf_changes', '10-K Item 1A changes'),
       fetchAllegations:         answer('allegations', 'Allegations & enforcement'),
       fetchMarketSignals:       answer('market_signals', 'Insider trades & 13D activism'),
+      fetchInternalRegisters:   answer('internal_registers', 'Internal vendor & AI registers'),
       fetchPeerBenchmarks:      answer('peers', 'SIC peers'),
       ingestRssFeeds:           answer('compliance_rss', 'Compliance RSS feeds'),
     });
@@ -1418,6 +1424,7 @@ window.MCP = (function () {
     fetchRiskFactorChanges,
     fetchAllegations,
     fetchMarketSignals,
+    fetchInternalRegisters,
     // AI-augmented (#1–#4b)
     aiEnabled,
     aiGate1Recommend,
