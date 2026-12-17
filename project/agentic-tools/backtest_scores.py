@@ -33,7 +33,11 @@ FEATURES = em.FEATURES if hasattr(em, "FEATURES") else None
 IDX = {"size": 0, "sales_growth": 1, "roa": 2, "leverage": 3, "accruals": 4, "altman_z2": 5, "loss": 6, "prior_event": 7}
 # direction: +1 means a HIGHER value is riskier; -1 means LOWER is riskier
 SCORES = {"altman_z2": -1, "accruals": +1, "leverage": +1, "roa": -1, "loss": +1, "size": -1, "sales_growth": -1,
-          "prior_event": +1}
+          "prior_event": +1, "m_partial": +1}
+# m_partial = the SGI and TATA terms of Beneish M (0.892*SGI + 4.679*TATA). The cached panel has no
+# receivables / COGS / PP&E / SG&A, so DSRI, GMI, AQI, DEPI, SGAI cannot be rebuilt here. This is a
+# PARTIAL M-score test, not the full one. It is scoring-only: never fed to the fitted model.
+IDX["m_partial"] = 8
 
 
 def load():
@@ -74,6 +78,7 @@ def main():
     cik = np.array([r["cik"] for r in L])
     split = int(np.percentile(years, 65))
     tr, te = years <= split, years > split
+    Xs = np.column_stack([X, 0.892 * (X[:, IDX["sales_growth"]] + 1.0) + 4.679 * X[:, IDX["accruals"]]])
     mu, sd = X.mean(0), X.std(0)
     sd[sd < 1e-9] = 1.0
     Z = (X - mu) / sd
@@ -88,7 +93,7 @@ def main():
         print(f"== {ev}: {int(yt.sum())} events in {te.sum()} test rows (base {yt.mean()*100:.2f}%)")
         print(f"   {'score':<14}{'AUC':>7}   90% CI          top-quintile lift")
         for name, sign in SCORES.items():
-            s = sign * X[te, IDX[name]]
+            s = sign * Xs[te, IDX[name]]
             a = em.auc(yt, s)
             lo, hi = boot_auc(yt, s, cik[te])
             lf = lift_top_quintile(yt, s)
