@@ -1190,6 +1190,7 @@ window.RISK_ENGINE = (function () {
       peak_impact_m: imp90,
       revenue_impact_pct: finOther ? (fin.revenue_loss_pct ? -fin.revenue_loss_pct : 0) : -p90,
       financial_impact: fin,
+      precedent: gsPrecedentFor(event.name),
       probability,
       probability_pct: probPct,
       probability_basis: `Chance this event happens within 12 months: a base of 2%, rising to at most 12% as the evidence, news and company numbers point more strongly at it (current evidence strength ${Math.round(pressure * 100)} out of 100). It is a judgement-based estimate, not a statistical forecast. The chance shown at each stage is how likely it is to get that far once it starts.`,
@@ -1619,13 +1620,76 @@ window.RISK_ENGINE = (function () {
         revenue_at_risk_m: revenueAtRiskM,
         realized_deltas: h.realized,
         parallel: h.parallel,
-        sensitivity_basis: `How closely ${industry} results have followed the economy: ${avgAbsCorr.toFixed(2)} on a 0 to 1 scale, averaged across ${fredRows.length} tracked economic indicators`,
+        source: 'model',
+        model_label: 'Industry-model estimate. It is not this company\'s own history, so two companies in one industry get the same figure.',
+        sensitivity_basis: `A fixed table of how closely ${industry} results follow the economy (${avgAbsCorr.toFixed(2)} on a 0 to 1 scale, averaged across ${fredRows.length} indicators). It is not fitted to this company`,
         probability_pct: h.annual_pct,
-        probability_basis: `Rough long-run frequency of a shock this size in any one year (about once in ${h.once_in} years). It comes from history, not from this company's data.`,
-        probability: `about ${h.annual_pct}% a year (once in ~${h.once_in} years)`,
+        probability_basis: `How rare a shock this size is, roughly once in ${h.once_in} years. It describes the shock, not this company, and is not a forecast.`,
+        probability: `rare: roughly once in ${h.once_in} years`,
       };
     });
   }
+
+
+  // ── Crisis replay: put the company's OWN filed results on each past-crisis card ───────────
+  // `replay` is the /edgar/crisis-replay response. Where the filings cover the window the card shows
+  // what actually happened (and how the peers did); where they do not it says so and keeps the
+  // industry-model figure, clearly labelled. Cards are ordered by how much the company was hit.
+  function mergeCrisisReplay(analogs, replay) {
+    const list = Array.isArray(analogs) ? analogs : [];
+    const byId = Object.fromEntries(((replay && replay.windows) || []).map(w => [w.id, w]));
+    const order = { affected: 0, resilient: 1, no_history: 2, model: 3 };
+    const out = list.map(a => {
+      const w = byId[a.id];
+      if (!w || !w.company) return { ...a, status: 'model' };
+      const c = w.company;
+      if (c.status === 'no_history') return { ...a, status: 'no_history', no_history_reason: c.reason || null };
+      return { ...a, source: 'company', status: c.status, company_actual: c, peers: w.peers || { n: 0 }, vs_peers: w.vs_peers || null,
+               revenue_impact_pct: c.revenue_change_pct, model_revenue_impact_pct: a.revenue_impact_pct,
+               model_label: null };
+    });
+    return out.map((a, i) => [a, i]).sort((x, y) => (order[x[0].status] - order[y[0].status]) || (x[1] - y[1])).map(x => x[0]);
+  }
+
+  // ── Real precedents for Grey Swan events ──────────────────────────────────────────────────
+  // One real, dated case per event type, with a single checkable fact. Figures are from public
+  // reporting and approximate: confirm before using them outside the company.
+  const GS_PRECEDENTS = [
+    ['Depositors or funders', { name: 'Silicon Valley Bank run', when: 'March 2023',
+      what: 'Depositors tried to withdraw about $42 billion in a single day and regulators closed the bank the next day.',
+      lesson: 'A run now moves in hours over social media, far faster than quarterly liquidity plans assume.' }],
+    ['Sweeping US', { name: 'US chip export controls', when: 'August to October 2022',
+      what: 'New licence rules on advanced chips for China led Nvidia to say about $400 million of a single quarter\'s sales were at risk.',
+      lesson: 'The loss arrived as a disclosed licence requirement within weeks, and the hit fell on one segment, not total sales.' }],
+    ['New sanctions', { name: 'US-China tariffs', when: '2018 to 2019',
+      what: 'Successive tariff rounds raised costs and disrupted supply chains for importers and exporters across many industries.',
+      lesson: 'Exposure depended on where products and parts were made, not on the industry label.' }],
+    ['Fraud allegations', { name: 'Hindenburg report on the Adani Group', when: 'January 2023',
+      what: 'A short-seller report was followed within weeks by well over $100 billion of lost group market value.',
+      lesson: 'The share price and borrowing costs moved before any regulator or auditor finding.' }],
+    ['Ransomware', { name: 'Colonial Pipeline ransomware attack', when: 'May 2021',
+      what: 'The company shut its main pipelines for about six days and paid a ransom of roughly $4.4 million.',
+      lesson: 'The operating shutdown, not the ransom, was the cost.' }],
+    ['Taiwan conflict', { name: 'Automotive chip shortage', when: '2021',
+      what: 'Carmakers cut output because of missing chips, and one industry estimate put the lost sales at about $210 billion for the year.',
+      lesson: 'A few single-source parts stopped finished goods worth far more than the parts.' }],
+    ['A severe storm', { name: 'Automotive chip shortage', when: '2021',
+      what: 'Carmakers cut output because of missing chips, and one industry estimate put the lost sales at about $210 billion for the year.',
+      lesson: 'A supply interruption at one tier can stop the whole line.' }],
+    ['A large lawsuit', { name: 'Bayer and Roundup', when: '2018 to 2020',
+      what: 'After buying Monsanto, jury verdicts over Roundup led Bayer to agree in 2020 to pay up to about $10.9 billion.',
+      lesson: 'The liability was far larger than the reserve a buyer would have set at purchase.' }],
+    ['Restatement and auditor', { name: 'Super Micro Computer auditor resignation', when: 'October 2024',
+      what: 'The auditor resigned and the shares fell by about a third in a day.',
+      lesson: 'A resignation alone, before any restatement, moved the share price and lenders.' }],
+    ['Funding-market freeze', { name: 'Commercial paper market freeze', when: 'September to October 2008',
+      what: 'Short-term funding markets seized after Lehman Brothers failed, and borrowers that depended on rolling funding lost access within days.',
+      lesson: 'Companies that looked profitable still ran short of cash because they could not refinance.' }],
+    ['Interest rates stay', { name: 'Rate shock', when: '2022',
+      what: 'The Federal Reserve raised its target rate from near zero to 4.25% to 4.50% within the year.',
+      lesson: 'Floating-rate debt and refinancing costs rose faster than most plans assumed.' }],
+  ];
+  const gsPrecedentFor = name => { const h = GS_PRECEDENTS.find(p => (name || '').startsWith(p[0])); return h ? h[1] : null; };
 
   // ── Build AI/Agent Governance Scenario ───────────────────────
   // Unlike Grey Swan (industry-specific exogenous event), this cascade shape is
@@ -2398,7 +2462,7 @@ window.RISK_ENGINE = (function () {
 
   return { buildProfile, buildLoop, computeRatios, sic2industry, normalizeIndustry, quarterBoundaries: _quarterBoundaries,
            buildVarCvar, buildSensitivity, buildMultiFactorStress, buildLiquidityRunway, buildEarlyWarningIndicator,
-           buildGreySwan, buildScenarios, allocateRiskDollarExposure, applyFairOverridesToMaps,
+           buildGreySwan, mergeCrisisReplay, gsPrecedentFor, buildScenarios, allocateRiskDollarExposure, applyFairOverridesToMaps,
            buildObjectives, buildMAPs,
            // evidence-scored taxonomy
            CATALOG, CATALOG_BY_ID, scoreRow, scoreTaxonomy, ratioEvidence, peerEvidence, buildRisks, ev, narrativeFromEvidence,

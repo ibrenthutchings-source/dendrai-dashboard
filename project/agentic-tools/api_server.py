@@ -2700,6 +2700,65 @@ def edgar_score_history(ticker: str, years: int = Query(default=8, ge=2, le=12),
         raise HTTPException(status_code=502, detail=str(e))
 
 
+# What actually happened to this company (and named peers) in the 2008, 2020 and 2022 shocks, from its own
+# filings back to the start of XBRL. Historical filings never change except by restatement, so cache long.
+_CRISIS_CACHE: Dict[str, tuple] = {}
+_CRISIS_TTL = 12 * 3600
+_CRISIS_MAX_PEERS = 8
+
+
+@app.get("/edgar/crisis-replay/{ticker}")
+def edgar_crisis_replay(ticker: str, peers: str = Query(default="", description="Comma-separated peer tickers")):
+    import crisis_replay as cr
+    t = ticker.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9.\-]{1,12}", t):
+        raise HTTPException(status_code=422, detail="Invalid ticker")
+    wanted, seen = [], {t}
+    for p in peers.split(","):
+        p = p.strip().upper()
+        if p and re.fullmatch(r"[A-Z0-9.\-]{1,12}", p) and p not in seen:
+            seen.add(p); wanted.append(p)
+    wanted = wanted[:_CRISIS_MAX_PEERS]
+
+    def one(sym):
+        hit = _CRISIS_CACHE.get(sym)
+        if hit and time.time() - hit[0] < _CRISIS_TTL:
+            return hit[1]
+        res = cr.replay_company(cr.fetch_us_gaap(sym))
+        _CRISIS_CACHE[sym] = (time.time(), res)
+        return res
+
+    try:
+        company = one(t)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    peer_res, errors = {}, {}
+
+    def safe(sym):
+        try:
+            return sym, one(sym), None
+        except Exception as e:  # noqa: BLE001 - one bad peer must not fail the rest
+            return sym, None, str(e)
+
+    if wanted:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(wanted))) as pool:
+            for sym, res, err in pool.map(safe, wanted):
+                if res is not None:
+                    peer_res[sym] = res
+                else:
+                    errors[sym] = err
+    summary = cr.peer_summary(peer_res)
+    windows = []
+    for w in cr.WINDOWS:
+        c = company[w["id"]]
+        windows.append({**w, "company": c, "peers": summary[w["id"]],
+                        "vs_peers": cr.company_vs_peers(c.get("revenue_change_pct"), summary[w["id"]])})
+    return {"ticker": t, "basis": "fiscal-year figures from the company's own SEC filings, as currently reported",
+            "windows": windows, "peer_tickers": sorted(peer_res), "peer_errors": errors}
+
+
 _SCORE_HISTORY_MAX_TICKERS = 15
 
 
