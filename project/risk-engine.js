@@ -187,7 +187,7 @@ window.RISK_ENGINE = (function () {
              wcToAssets, equityToLiabilities, mscoreVal: mscore, zscoreVal: zscore,
              niMargin, assetGrowth, cashRatio, fcf, fcfMargin, tata, dsri, sgi,
              mscore, zscore, workingCapital, liabilities, stockholdersEquity,
-             cash, assets, ar, ni, cfo, capex };
+             cash, assets, ar, ni, cfo, capex, operatingIncome };
   }
 
   // ── Universal risk taxonomy (replaces the per-industry templates) ──────
@@ -907,6 +907,135 @@ window.RISK_ENGINE = (function () {
   }
 
   // ── Build Grey Swan ─────────────────────────────────────────
+
+  // ── Grey Swan financial channels ─────────────────────────────
+  // Revenue is the wrong loss channel for many events (a lawsuit is a cash charge, a deposit run is a
+  // funding problem, a climate rule is a write-down). Each event names its PRIMARY channel; the loss is
+  // then carried through operating profit, free cash flow, cash cover and equity. The severity shares and
+  // channel parameters below are judgement, shown as a mild / central / severe range, never as a point.
+  const GS_CHANNELS = {
+    demand:    { label: 'Lost sales',              headline: 'Sales at risk',            noun: 'of sales',               rec: [4, 8],  second: 'Share price and credit spreads usually react before the sales numbers do.' },
+    price:     { label: 'Price or margin squeeze', headline: 'Operating profit at risk', noun: 'of operating profit',    rec: [8, 16], second: 'A price cut is permanent until products or costs change, so recovery is slow.' },
+    supply:    { label: 'Supply disruption',       headline: 'Sales and cost at risk',   noun: 'of sales and extra cost', rec: [3, 6],  second: 'Customers who switch supplier during the gap often do not return.' },
+    liquidity: { label: 'Funding and liquidity',   headline: 'Funding shortfall',        noun: 'of funding',             rec: [2, 6],  second: 'Credit rating, deposit or lender confidence and the cost of new debt all move against the company.' },
+    charge:    { label: 'One-time cash charge',    headline: 'Cash charge',              noun: 'of cash charge',         rec: [4, 8],  second: 'Share price, credit rating and customer confidence usually take a further hit. This is not quantified here.' },
+    writedown: { label: 'Asset write-down',        headline: 'Write-down',               noun: 'of write-down',          rec: null,    second: 'A write-down is permanent. It lowers equity and can trip covenants without any cash moving.' },
+  };
+  // Event-name prefix -> [channel, params]. wd = share of liabilities (liquidity) or of assets (writedown);
+  // cost = extra yearly cost as a share of liabilities; rev = share of the severity applied to sales.
+  const GS_CHANNEL_OF = [
+    ['Taiwan conflict', 'supply'], ['Sweeping US', 'demand'], ['Big customers pause', 'demand'], ['Electric-vehicle', 'demand'],
+    ['Tariffs or a parts', 'supply'], ['Major cloud outage', 'demand'], ['A privacy ruling', 'charge'],
+    ['Credit losses spread', 'writedown', { wd: 0.03 }], ['FDA rejection', 'writedown', { wd: 0.06, rev: 0.5 }],
+    ['New drug-pricing', 'price'], ['Oil and gas prices', 'price'], ['Shoppers cut', 'demand'], ['Factory orders', 'demand'],
+    ['A wildfire', 'charge'], ['Regulator action forces', 'charge'], ['Ransomware', 'charge'],
+    ['Funding-market freeze', 'liquidity', { wd: 0.12, cost: 0.01 }], ['Restatement and auditor', 'charge'], ['A recession', 'demand'],
+    ['Interest rates stay', 'liquidity', { wd: 0, cost: 0.02 }], ['New sanctions', 'demand'], ['A key customer', 'demand'],
+    ['A large lawsuit', 'charge'], ['Antitrust action', 'charge'], ['A new technology', 'demand'], ['Fraud allegations', 'charge'],
+    ['Sudden loss of the CEO', 'charge'], ['A severe storm', 'supply'], ['China retaliates', 'supply'],
+    ['Depositors or funders', 'liquidity', { wd: 0.30, cost: 0.01 }], ['New climate rules', 'writedown', { wd: 0.08 }],
+  ];
+  const gsChannelOf = name => {
+    const hit = GS_CHANNEL_OF.find(c => (name || '').startsWith(c[0]));
+    return hit ? [hit[1], hit[2] || {}] : ['demand', {}];
+  };
+  // Numbers the company itself filed (read from register evidence): customer concentration, litigation
+  // exposure, covenant waivers. Used in place of the judgement shares when they exist.
+  const gsFiled = risks => {
+    const labels = (risks || []).flatMap(r => (r.evidence || []).map(e => e.label || ''));
+    const grab = re => { for (const l of labels) { const m = re.exec(l); if (m) return m; } return null; };
+    const cust = grab(/Largest customer is ([\d.]+)% of revenue/);
+    const lit = grab(/Stated litigation (.*?) \$([\d,]+(?:\.\d+)?)M/);
+    const cov = grab(/covenant (?:breach|waiver)|waiver \/ amendment/i);
+    return {
+      customerPct: cust ? parseFloat(cust[1]) : null,
+      litigationM: lit ? parseFloat(lit[2].replace(/,/g, '')) * (/half weight/.test(lit[1]) ? 0.5 : 1) : null,
+      litigationKind: lit ? lit[1].replace(/\s*\(half weight\)/, '') : null,
+      covenant: !!cov,
+    };
+  };
+  function buildGsFinancials(name, sevFrac, ratios, risks) {
+    const [ch, prm] = gsChannelOf(name);
+    const cfg = GS_CHANNELS[ch];
+    const M = v => Number.isFinite(v) ? v / 1e6 : null;
+    const R = M(ratios.rev); if (R == null || R <= 0) return null;
+    const cash = M(ratios.cash), fcf = M(ratios.fcf), eq = M(ratios.stockholdersEquity),
+          assets = M(ratios.assets), liab = M(ratios.liabilities), ebit0 = M(ratios.operatingIncome);
+    const gm = Number.isFinite(ratios.grossMargin) ? Math.min(0.95, Math.max(0.05, ratios.grossMargin)) : null;
+    const filed = gsFiled(risks);
+    const gaps = [];
+    if (gm == null) gaps.push('Gross margin is not on file, so the profit and cash effects of lost sales are not shown.');
+    if (cash == null) gaps.push('Cash is not on file, so cash cover is not shown.');
+    gaps.push('Segment or country revenue, insurance cover, undrawn credit lines and interest cover are not in the data, so the loss is not split by market and is shown before insurance.');
+    const basis = [];
+    const legal = (ch === 'charge' && filed.litigationM != null && /lawsuit|Regulator action|Fraud/.test(name)) ? filed.litigationM : null;
+    if (legal != null) basis.push(`Cash charge uses the litigation exposure the 10-K states (${filed.litigationKind}, $${Math.round(legal)}M)`);
+    else if (ch === 'charge') basis.push(`Cash charge is a judgement: ${Math.round(sevFrac * 20)}% of a year's sales`);
+    if (/^A key customer/.test(name) && filed.customerPct != null) basis.push(`Sales loss is the largest customer's share the company filed (${filed.customerPct}%)`);
+    if (ch === 'price') basis.push('A price cut has no cost offset, so the whole sales loss falls to operating profit: a judgement');
+    if (ch === 'supply') basis.push('60% of the severity is lost volume and 40% is extra cost, with the extra cost taken at half the severity share: a judgement');
+    if (ch === 'liquidity') basis.push(`${Math.round((prm.wd || 0) * 100)}% of liabilities must be replaced or withdrawn and funding costs rise ${(prm.cost || 0) * 100}% of liabilities a year: a judgement`);
+    if (ch === 'writedown') basis.push(`${Math.round((prm.wd || 0) * 100)}% of assets written down: a judgement`);
+    if (ch === 'demand') basis.push(gm != null ? `Lost sales flow through to profit at the gross margin (${Math.round(gm * 100)}%)` : 'Profit effect needs a gross margin');
+    const at = k => {
+      let revLoss = 0, opLoss = 0, cashCharge = 0, nonCash = 0, extraCost = 0, funding = 0, ok = true;
+      const sv = sevFrac * k;
+      if (ch === 'demand') { revLoss = R * sv; if (gm == null) ok = false; else opLoss = revLoss * gm; }
+      else if (ch === 'price') { revLoss = R * sv; opLoss = revLoss; }
+      else if (ch === 'supply') { revLoss = R * sv * 0.6; extraCost = R * sv * 0.2; if (gm == null) ok = false; else opLoss = revLoss * gm; }
+      else if (ch === 'liquidity') { if (liab == null) ok = false; else { funding = liab * (prm.wd || 0) * k; extraCost = liab * (prm.cost || 0) * k; } }
+      else if (ch === 'charge') { cashCharge = (legal != null ? legal : R * sevFrac * 0.20) * k; revLoss = R * sevFrac * 0.20 * k; if (gm == null) ok = false; else opLoss = revLoss * gm; }
+      else if (ch === 'writedown') { if (assets == null) ok = false; else nonCash = assets * (prm.wd || 0) * k; revLoss = R * sevFrac * (prm.rev || 0) * k; if (revLoss > 0) { if (gm == null) ok = false; else opLoss = revLoss * gm; } }
+      const ebitHit = opLoss + cashCharge + nonCash + extraCost;
+      const fcfHit = opLoss + cashCharge + extraCost;
+      const fcfAfter = fcf != null ? fcf - fcfHit : null;
+      const cashAfter = (cash != null && fcfAfter != null) ? cash + fcfAfter - funding : null;
+      return { ok, revLoss, ebitHit, fcfHit, cashCharge, nonCash, extraCost, funding, fcfAfter, cashAfter,
+               cover: (cash != null && fcfAfter != null && fcfAfter < 0 && cash / (-fcfAfter / 12) <= 60) ? cash / (-fcfAfter / 12) : null,
+               fcfMarginAfter: fcfAfter != null && (R - revLoss) > 0 ? fcfAfter / (R - revLoss) : null,
+               ebitAfter: ebit0 != null ? ebit0 - ebitHit : null,
+               equityAfter: eq != null ? eq - ebitHit : null };
+    };
+    const lo = at(0.6), mid = at(1), hi = at(1.5);
+    const row = (key, label, f, o = {}) => {
+      const v = [lo, mid, hi].map(x => (x.ok || o.always) ? f(x) : null);
+      return v.every(x => x == null || !Number.isFinite(x) || (o.skipZero && Math.abs(x) < 0.5)) ? null
+        : { key, label, unit: o.unit || '$M', mild: v[0], central: v[1], severe: v[2], note: o.note || null };
+    };
+    const metrics = [
+      row('revenue', 'Sales lost over 12 months', x => x.revLoss, { skipZero: true }),
+      row('ebit', 'Operating profit hit', x => x.ebitHit, { skipZero: true }),
+      row('charge', 'One-time cash charge', x => x.cashCharge, { skipZero: true }),
+      row('writedown', 'Non-cash write-down', x => x.nonCash, { skipZero: true }),
+      row('funding', 'Funding that must be replaced', x => x.funding, { skipZero: true }),
+      row('fcf', 'Free cash flow after the event (12 months)', x => x.fcfAfter),
+      row('cash', 'Cash after 12 months, with no new funding', x => x.cashAfter),
+      row('cover', 'Months of cash cover while burning cash', x => x.cover, { unit: 'months' }),
+      row('equity', 'Book equity after the loss (before tax)', x => x.equityAfter),
+    ].filter(Boolean);
+    const flags = [];
+    if (mid.fcfMarginAfter != null && mid.fcfMarginAfter < -0.12) flags.push({ level: 'R', text: 'Free cash flow margin falls below -12%, the going-concern trigger used in the Reverse Stress Test' });
+    else if (hi.fcfMarginAfter != null && hi.fcfMarginAfter < -0.12) flags.push({ level: 'A', text: 'In the severe case, free cash flow margin falls below -12%, the trigger used in the Reverse Stress Test' });
+    if (mid.cashAfter != null && mid.cashAfter < 0) flags.push({ level: 'R', text: 'Cash runs out within 12 months unless new funding is found' });
+    else if (hi.cashAfter != null && hi.cashAfter < 0) flags.push({ level: 'A', text: 'In the severe case, cash runs out within 12 months unless new funding is found' });
+    if (mid.equityAfter != null && mid.equityAfter < 0) flags.push({ level: 'R', text: 'Book equity turns negative' });
+    else if (hi.equityAfter != null && hi.equityAfter < 0) flags.push({ level: 'A', text: 'In the severe case, book equity turns negative' });
+    if (filed.covenant && (flags.length || ch === 'liquidity' || ch === 'writedown')) flags.push({ level: 'A', text: 'The latest 10-K already reports a covenant waiver or breach, so there is little headroom' });
+    const head = { demand: mid.revLoss, price: mid.ebitHit, supply: mid.revLoss + mid.extraCost, liquidity: mid.funding > 0 ? mid.funding : mid.extraCost,
+                   charge: mid.cashCharge, writedown: mid.nonCash }[ch];
+    const headlineM = Math.round(head || 0);
+    const label = ch === 'liquidity' && !(mid.funding > 0) ? 'Extra yearly funding cost' : cfg.headline;
+    return {
+      channel: ch, channel_label: cfg.label, headline_label: label, noun: ch === 'liquidity' && !(mid.funding > 0) ? 'of extra yearly funding cost' : cfg.noun,
+      headline_m: headlineM,
+      revenue_loss_m: Math.round(mid.revLoss), revenue_loss_pct: Math.round(mid.revLoss / R * 100),
+      metrics, flags, basis, data_gaps: gaps, secondary_effects: cfg.second,
+      recovery_quarters: cfg.rec, recovery_note: cfg.rec ? `Judgement: ${cfg.rec[0]} to ${cfg.rec[1]} quarters to get back to the earlier level` : 'Judgement: permanent. The lost value does not come back by itself',
+      range_note: 'Mild is 60% and severe is 150% of the central loss. The shares behind it are judgement, so read the range, not the point.',
+      filed_inputs: { customer_pct: filed.customerPct, litigation_m: legal, covenant_flag: filed.covenant },
+    };
+  }
+
   function buildGreySwan(risks, ratios, ticker, industry, ctx, opts) {
     opts = opts || {};
     // The tail event is chosen, and sized, from everything the loop knows about THIS company:
@@ -1011,16 +1140,24 @@ window.RISK_ENGINE = (function () {
     if (pick.vul.pts > 0) { sevFrac += (pick.vul.pts / 2.5) * 0.10; sevWhy.push(`Larger because ${pick.vul.why.join('; ')}`); }
     if (macroShare != null && meta.macro >= 0.5 && macroShare >= 0.5) { sevFrac += 0.05; sevWhy.push('Larger because most economic indicators point to a slowdown'); }
     sevFrac = Math.min(0.55, Math.max(0.22, sevFrac));
+    if (/^A key customer/.test(event.name)) {
+      const filedC = gsFiled(risks).customerPct;
+      if (filedC != null) { sevFrac = Math.min(0.55, Math.max(0.03, filedC / 100)); sevWhy.push(`Set to the largest customer's share of revenue in the company's own filing (${filedC}%)`); }
+    }
     const p90 = Math.round(sevFrac * 100), p30 = Math.round(sevFrac * 29), p60 = Math.round(sevFrac * 63);
 
     // Dollar estimate only with a real revenue figure (never a placeholder company size)
     const annRevM = Number.isFinite(ratios.rev) && ratios.rev > 0 ? ratios.rev / 1e6 : null;
     const haveRev = annRevM != null;
     const fmtM    = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`;
-    const imp30   = haveRev ? Math.round(annRevM * sevFrac * 0.29) : 0;
-    const imp60   = haveRev ? Math.round(annRevM * sevFrac * 0.63) : 0;
-    const imp90   = haveRev ? Math.round(annRevM * sevFrac) : 0;
+    let imp30   = haveRev ? Math.round(annRevM * sevFrac * 0.29) : 0;
+    let imp60   = haveRev ? Math.round(annRevM * sevFrac * 0.63) : 0;
+    let imp90   = haveRev ? Math.round(annRevM * sevFrac) : 0;
     const bearImp = haveRev ? Math.round(annRevM * 0.18) : 0;
+    const fin = buildGsFinancials(event.name, sevFrac, ratios, risks);
+    const finOther = fin && fin.channel !== 'demand';   // demand keeps the original revenue wording
+    if (finOther) { imp30 = Math.round(fin.headline_m * 0.29); imp60 = Math.round(fin.headline_m * 0.63); imp90 = fin.headline_m; }
+    const loss = (amt, pct) => finOther ? `about ${fmtM(amt)} ${fin.noun}` : (haveRev ? `about ${fmtM(amt)} of revenue (roughly ${pct}% of a year)` : `roughly ${pct}% of a year's revenue`);
     const overBear = p90 - 18;
 
     // Score arc: starts GREEN (not in the register = unrecognised) and always ends RED; how far into red
@@ -1051,7 +1188,8 @@ window.RISK_ENGINE = (function () {
       starting_rag: 'G', starting_score: gsStart,
       ending_rag: 'R', ending_score: gsEnd,
       peak_impact_m: imp90,
-      revenue_impact_pct: -p90,
+      revenue_impact_pct: finOther ? (fin.revenue_loss_pct ? -fin.revenue_loss_pct : 0) : -p90,
+      financial_impact: fin,
       probability,
       probability_pct: probPct,
       probability_basis: `Chance this event happens within 12 months: a base of 2%, rising to at most 12% as the evidence, news and company numbers point more strongly at it (current evidence strength ${Math.round(pressure * 100)} out of 100). It is a judgement-based estimate, not a statistical forecast. The chance shown at each stage is how likely it is to get that far once it starts.`,
@@ -1071,7 +1209,9 @@ window.RISK_ENGINE = (function () {
       description: event.description,
       catalysts: event.catalysts,
       impacts_at_max: [
-        haveRev
+        finOther
+          ? `By day 90 about ${fmtM(imp90)} ${fin.noun} is at risk (${fin.channel_label.toLowerCase()}), shown as a range in the financial impact table`
+          : haveRev
           ? `By day 90 about ${fmtM(imp90)} of revenue is at risk (roughly ${p90}% of a year's revenue, about ${fmtM(imp90 - bearImp)} more than the Bear scenario)`
           : `By day 90 roughly ${p90}% of a year's revenue is at risk, about ${overBear} percentage points more than the Bear scenario (no revenue figure is on file, so no dollar amount is shown)`,
         `${short(anchor.name)} rises from ${anchor.score} to about ${Math.min(25, anchor.score + 7).toFixed(1)} out of 25 under outside pressure`,
@@ -1085,7 +1225,9 @@ window.RISK_ENGINE = (function () {
         `The fix-it plan for this risk falls more than 30 days behind schedule`,
       ],
       mitigations: [
-        `Test how ${short(anchor.name)} holds up if revenue falls ${p90}%, before the next review cycle`,
+        finOther
+          ? `Test how ${short(anchor.name)} holds up against ${fmtM(imp90)} ${fin.noun}, before the next review cycle`
+          : `Test how ${short(anchor.name)} holds up if revenue falls ${p90}%, before the next review cycle`,
         `Commission a detailed, custom scenario for "${short(event.name)}"`,
         `Set an alert at a speed of 2.5 so that risks like this move to monthly review automatically`,
         `Bring in a specialist adviser straight away if any of the warning signs above appears`,
@@ -1096,15 +1238,15 @@ window.RISK_ENGINE = (function () {
           signals:[`Score ${gsStart} of 25`,'Not covered by any current scenario',`${short(anchor.name)} moving ${anchorVelStr}`],
           action:'Name an owner for this scenario and start watching for outside warning signs' },
         { t:'T+30', label:'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:lik[1], impact_$m:imp30,
-          impact:`The first warning sign is confirmed; ${haveRev ? 'about ' + fmtM(imp30) + ` of revenue (roughly ${p30}% of a year)` : `roughly ${p30}% of a year's revenue`} is at risk and an early-warning indicator is at 80% of its alert level`,
+          impact:`The first warning sign is confirmed; ${loss(imp30, p30)} is at risk and an early-warning indicator is at 80% of its alert level`,
           signals:[`Score ${gs30} of 25`,'First warning sign seen','Early-warning alert raised'],
           action:'Hold an urgent review, tell the audit committee and speed up the fix-it plan' },
         { t:'T+60', label:'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:lik[2], impact_$m:imp60,
-          impact:`${short(partner.name)} is hit too; ${haveRev ? 'about ' + fmtM(imp60) + ` (roughly ${p60}% of a year)` : `roughly ${p60}% of a year's revenue`} is at risk and two risks are now going wrong together`,
+          impact:`${short(partner.name)} is hit too; ${finOther ? loss(imp60, p60) : haveRev ? 'about ' + fmtM(imp60) + ` (roughly ${p60}% of a year)` : `roughly ${p60}% of a year's revenue`} is at risk and two risks are now going wrong together`,
           signals:[`Score ${gs60} of 25`,'Two risks active together','Revenue outlook under review'],
           action:'Bring in an outside specialist, brief the Board and start the crisis plan' },
         { t:'T+90', label:'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:lik[3], impact_$m:imp90,
-          impact:`The risk has fully played out: ${haveRev ? 'about ' + fmtM(imp90) + ` of revenue (${p90}% of a year)` : `${p90}% of a year's revenue`} is at risk, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : `about ${overBear} percentage points more`} than the Bear scenario`,
+          impact:`The risk has fully played out: ${finOther ? loss(imp90, p90) : haveRev ? 'about ' + fmtM(imp90) + ` of revenue (${p90}% of a year)` : `${p90}% of a year's revenue`} is at risk${finOther ? ` (${fin.channel_label.toLowerCase()}; see the financial impact table for profit, cash and equity)` : `, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : `about ${overBear} percentage points more`} than the Bear scenario`}`,
           signals:[`Score ${gsEnd} of 25`,'Material finding','Crisis plan running'],
           action:'Put a formal recovery plan in place, update investors and work with regulators' },
       ],

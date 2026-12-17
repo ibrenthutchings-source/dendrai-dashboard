@@ -229,3 +229,39 @@ console.log("peer-evidence tests passed");
   assert.equal(gsRows({ 'TX-FRQ': [ev(1.4)], 'TX-AUD': [ev(1.0)] }, { events: { fitted: false } }).probability_method, undefined);
   console.log("grey swan tests passed");
 }
+
+// ── Grey Swan financial channels: each event carries its loss through profit, cash and equity ──
+{
+  const ratios = { rev: 5e9, grossMargin: 0.4, fcf: 2e8, cash: 6e8, assets: 8e9, liabilities: 5e9, stockholdersEquity: 3e9, operatingIncome: 6e8 };
+  const e = (label) => ({ source: "x", label, points: 1, trend: false });
+  const risks = R.scoreTaxonomy([{
+    "TX-LIT": [e("Stated litigation reasonably-possible loss $900M = 30% of equity")],
+    "TX-STR": [e("Largest customer is 22% of revenue/receivables")],
+  }]).risks;
+  const ev = (name, rt = ratios, ind = "Generic") => R.buildGreySwan(risks, rt, "T", ind, null, { eventName: name });
+  const law = ev("A large lawsuit or product-liability ruling creates a huge liability").financial_impact;
+  assert.equal(law.channel, "charge");
+  assert.equal(law.filed_inputs.litigation_m, 900, "the 10-K's stated exposure replaces the judgement share");
+  assert.equal(law.headline_m, 900);
+  const cust = ev("A key customer or supplier fails or walks away");
+  assert.equal(cust.revenue_impact_pct, -22, "sales loss is the filed largest-customer share");
+  const frz = ev("Funding-market freeze leaves us unable to refinance");
+  assert.equal(frz.financial_impact.channel, "liquidity");
+  assert.equal(frz.revenue_impact_pct, 0, "a funding event is not a sales loss");
+  assert.equal(frz.peak_impact_m, frz.financial_impact.headline_m);
+  const m = (g, k) => g.financial_impact.metrics.find(x => x.key === k);
+  for (const g of [law, frz.financial_impact]) {
+    for (const row of g.metrics) assert.ok(row.mild != null || row.central != null || row.severe != null);
+  }
+  assert.ok(m(frz, "cash").severe < m(frz, "cash").mild, "severe case leaves less cash than the mild case");
+  const wd = ev("New climate rules or a shift away from fossil fuels leave our assets worth far less", ratios, "Energy & Resources");
+  assert.equal(wd.financial_impact.channel, "writedown");
+  assert.equal(m(wd, "fcf").central, 200, "a non-cash write-down does not change free cash flow");
+  assert.ok(m(wd, "equity").central < 3000);
+  const rec = ev("A recession cuts customer spending across the whole economy");
+  assert.equal(rec.financial_impact.channel, "demand");
+  assert.equal(rec.peak_impact_m, rec.financial_impact.revenue_loss_m, "demand keeps the revenue wording and number");
+  const none = ev("A recession cuts customer spending across the whole economy", { ...ratios, rev: null });
+  assert.equal(none.financial_impact, null, "no revenue on file: no financial impact table");
+  console.log("grey swan financial channel tests passed");
+}

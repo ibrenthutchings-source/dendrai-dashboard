@@ -566,20 +566,62 @@ function GreySwanWatchlist({ data, ticker }) {
           </div>
           <div className="gs-watch-rows" role="tablist">
             <div className="gs-watch-row gs-watch-cols" aria-hidden="true">
-              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Sales at risk</span>
+              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Loss at day 90</span>
             </div>
             {items.map((it, i) => (
               <button key={it.name} role="tab" aria-selected={i === sel} className={"gs-watch-row" + (i === sel ? " on" : "")} onClick={() => setSel(i)}>
                 <span className="gs-watch-name">{i === 0 && <span className="gs-watch-lead">Most likely</span>}{it.name}</span>
                 <span className="mono">{gsPct(it.probability_pct)}</span>
                 <span className="mono">{it.ending_score.toFixed(1)}</span>
-                <span className="mono">{sales(it)}</span>
+                <span className="mono" title={it.financial_impact ? it.financial_impact.headline_label : undefined}>{sales(it)}{it.financial_impact ? <span style={{display: "block", fontSize: 9.5, color: "var(--ink-3)", fontFamily: "inherit"}}>{it.financial_impact.channel_label}</span> : null}</span>
               </button>
             ))}
           </div>
         </div>
       )}
       <GreySwanCard key={cur.name} data={cur} ticker={cur === data ? ticker : undefined}/>
+    </div>
+  );
+}
+
+
+// Channel-aware financial impact for one Grey Swan event: what it does to profit, cash, cover and equity.
+function GsFinancialPanel({ fi }) {
+  const money = v => v == null ? "–" : (v < 0 ? "-" : "") + window.fmtMoneyM(Math.abs(Math.round(v)));
+  const cell = (m, v) => v == null ? "–" : m.unit === "months" ? `${v.toFixed(0)} mo` : money(v);
+  const flagInk = { R: "var(--red-ink)", A: "var(--amber-ink)" };
+  return (
+    <div className="scen-section" style={{marginTop: 12, width: "100%"}}>
+      <div className="lbl">What this does to the company · {fi.channel_label}</div>
+      <table style={{width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6}}>
+        <thead>
+          <tr style={{color: "var(--ink-3)", textAlign: "right"}}>
+            <th style={{textAlign: "left", fontWeight: 500}}>Measure</th><th style={{fontWeight: 500}}>Mild</th><th style={{fontWeight: 500}}>Central</th><th style={{fontWeight: 500}}>Severe</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fi.metrics.map(m => (
+            <tr key={m.key} style={{borderTop: "1px solid var(--line, #e5e5e5)"}}>
+              <td style={{padding: "3px 0"}}>{m.label}</td>
+              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.mild)}</td>
+              <td className="mono" style={{textAlign: "right", fontWeight: 600}}>{cell(m, m.central)}</td>
+              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.severe)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {fi.flags.length > 0 && (
+        <ul style={{margin: "8px 0 0", paddingLeft: 16, fontSize: 11.5}}>
+          {fi.flags.map((f, i) => <li key={i} style={{color: flagInk[f.level] || "var(--ink-2)"}}>{f.text}</li>)}
+        </ul>
+      )}
+      <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 8, lineHeight: 1.5}}>
+        <div>{fi.recovery_note}.</div>
+        <div>{fi.secondary_effects}</div>
+        {fi.basis.map((b, i) => <div key={i}>{b}.</div>)}
+        <div>{fi.range_note}</div>
+        <div>Not in the data: {fi.data_gaps.join(" ")}</div>
+      </div>
     </div>
   );
 }
@@ -626,20 +668,23 @@ function GreySwanCard({ data, ticker }) {
           {(data.peak_impact_m > 0 || data.revenue_impact_pct != null) && (
             <div className="gs-risk">
               <div className="gs-risk-cell">
-                <div className="gs-cell-top">Sales at risk · day 90</div>
+                <div className="gs-cell-top">{data.financial_impact ? data.financial_impact.headline_label : "Sales at risk"} · day 90</div>
                 <div className="gs-arc-val mono" style={{color: "var(--red-ink)"}}>
                   {data.peak_impact_m > 0
                     ? `~${data.peak_impact_m >= 1000 ? `$${(data.peak_impact_m / 1000).toFixed(1)}B` : `$${data.peak_impact_m}M`}`
                     : `~${Math.abs(data.revenue_impact_pct)}%`}
                 </div>
                 <div className="gs-arc-lab">
-                  {data.peak_impact_m > 0
+                  {data.financial_impact && data.financial_impact.channel !== "demand"
+                    ? data.financial_impact.channel_label
+                    : data.peak_impact_m > 0
                     ? `about ${Math.abs(data.revenue_impact_pct)}% of a year's sales`
                     : "of a year's sales · no $ figure on file"}
                 </div>
               </div>
             </div>
           )}
+          {data.financial_impact && <GsFinancialPanel fi={data.financial_impact}/>}
         </div>
         <div className="gs-head-l">
           <div className="gs-sub">
