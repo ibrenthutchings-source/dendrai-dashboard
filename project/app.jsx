@@ -1110,6 +1110,43 @@ function App() {
       }).catch(() => {});
     }, 400);
   }, [auth?.user]);
+  // ---- Collapsible side panes (left navigation, right Live Register rail). Same storage path as
+  // the sizes: localStorage for instant paint, account preference (panelCollapsed) for every browser. ----
+  const cleanCollapsed = (raw) => {
+    const out = {};
+    if (raw && typeof raw === "object") for (const k of ["nav", "rail"]) if (typeof raw[k] === "boolean") out[k] = raw[k];
+    return out;
+  };
+  const [panelCollapsed, setPanelCollapsed] = useState(() => {
+    try { return cleanCollapsed(JSON.parse(localStorage.getItem("dendrai.panelCollapsed") || "null")); } catch { return {}; }
+  });
+  const panelCollapsedRef = useRef(panelCollapsed);
+  panelCollapsedRef.current = panelCollapsed;
+  const collapseSaveTimer = useRef(null);
+  useEffect(() => {
+    if (auth?.user === undefined) return;
+    const saved = cleanCollapsed(auth?.user?.preferences?.panelCollapsed);
+    if (Object.keys(saved).length) {
+      setPanelCollapsed(saved);
+      try { localStorage.setItem("dendrai.panelCollapsed", JSON.stringify(saved)); } catch {}
+    }
+  }, [auth?.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const togglePane = useCallback((key) => {
+    const next = { ...panelCollapsedRef.current, [key]: !panelCollapsedRef.current[key] };
+    setPanelCollapsed(next);
+    try { localStorage.setItem("dendrai.panelCollapsed", JSON.stringify(next)); } catch {}
+    if (!auth?.user) return;
+    clearTimeout(collapseSaveTimer.current);
+    collapseSaveTimer.current = setTimeout(() => {
+      fetch("/auth/users/me/preferences", {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ panelCollapsed: next }),
+      }).catch(() => {});
+    }, 300);
+  }, [auth?.user]);
+  const PANE_STRIP = 34;
+  const navOff = !!panelCollapsed.nav;
+  const railOff = !!panelCollapsed.rail;
   const panelDef = window.panelDefaults(tweaks.density);
   const navW  = panelSizes.navW  ?? panelDef.navW;
   const railW = panelSizes.railW ?? panelDef.railW;
@@ -2838,12 +2875,22 @@ function App() {
         onChatToggle={() => setChatOpen(v => !v)} />
 
 
-      <div className={"app-body" + (activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) ? " has-rail" : "")}
-           style={{ "--nav-w": navW + "px", "--rail-w": railW + "px" }}>
-        <PaneResizer label="Resize left navigation" limitKey="navW" sign={1} value={navW}
-          style={{ left: navW - 3 }} getStart={() => navW}
-          onChange={v => panelLive("navW", v)} onCommit={v => panelCommit("navW", v)} onReset={() => panelCommit("navW", null)} />
+      <div className={"app-body" + (activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) ? " has-rail" : "") + (navOff ? " nav-off" : "") + (railOff ? " rail-off" : "")}
+           style={{ "--nav-w": (navOff ? PANE_STRIP : navW) + "px", "--rail-w": (railOff ? PANE_STRIP : railW) + "px" }}>
+        <button type="button" className={"pane-toggle pane-toggle-left" + (navOff ? " is-collapsed" : "")}
+          style={{ left: navOff ? 5 : navW - 12 }} onClick={() => togglePane("nav")}
+          aria-expanded={!navOff} aria-label={navOff ? "Expand left navigation" : "Collapse left navigation"}
+          title={navOff ? "Expand navigation" : "Collapse navigation"}>{navOff ? "›" : "‹"}</button>
         {activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) && (
+          <button type="button" className={"pane-toggle pane-toggle-right" + (railOff ? " is-collapsed" : "")}
+            style={{ right: railOff ? 5 : railW - 12 }} onClick={() => togglePane("rail")}
+            aria-expanded={!railOff} aria-label={railOff ? "Expand right panel" : "Collapse right panel"}
+            title={railOff ? "Expand right panel" : "Collapse right panel"}>{railOff ? "‹" : "›"}</button>
+        )}
+        {!navOff && <PaneResizer label="Resize left navigation" limitKey="navW" sign={1} value={navW}
+          style={{ left: navW - 3 }} getStart={() => navW}
+          onChange={v => panelLive("navW", v)} onCommit={v => panelCommit("navW", v)} onReset={() => panelCommit("navW", null)} />}
+        {activeScreen === "pipeline" && (hasRun || output.s2?.risks?.length > 0) && !railOff && (
           <PaneResizer label="Resize right panel" limitKey="railW" sign={-1} value={railW}
             style={{ right: railW - 3 }} getStart={() => railW}
             onChange={v => panelLive("railW", v)} onCommit={v => panelCommit("railW", v)} onReset={() => panelCommit("railW", null)} />

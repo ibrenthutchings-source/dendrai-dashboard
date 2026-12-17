@@ -31,3 +31,16 @@ def test_save_endpoint_leaves_other_preferences_untouched(monkeypatch):
     monkeypatch.setattr(ae.auth_db, "set_preferences", lambda uid, prefs: saved.update(prefs=prefs) or True)
     ae.set_my_preferences({"accent": "green"}, {"id": 1})
     assert saved["prefs"] == {"accent": "green"}
+
+
+def test_clean_panel_collapsed_keeps_only_real_booleans():
+    assert ae._clean_panel_collapsed({"nav": True, "rail": False, "evil": True}) == {"nav": True, "rail": False}
+    assert ae._clean_panel_collapsed({"nav": "yes", "rail": 1}) == {}
+    assert ae._clean_panel_collapsed(None) == {}
+
+
+def test_save_endpoint_stores_clean_collapsed_state(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(ae.auth_db, "set_preferences", lambda uid, prefs: saved.update(prefs=prefs) or True)
+    ae.set_my_preferences({"panelCollapsed": {"nav": True, "x": 1}}, {"id": 3})
+    assert saved["prefs"] == {"panelCollapsed": {"nav": True}}

@@ -1188,3 +1188,19 @@ a { color: inherit; text-decoration: none; }
   .auth-shell { background: linear-gradient(135deg, var(--bg) 0%, #1a1a2a 100%); }
 }
 [data-theme="dark"] .auth-shell { background: linear-gradient(135deg, var(--bg) 0%, #1a1a2a 100%); }
+
+
+/* ---- Collapsible side panes (per-user preference panelCollapsed) ----
+   Collapsed pane keeps a 34px strip so the expand button stays reachable. Declared last so it
+   wins over the responsive column overrides above. */
+.app-body.nav-off { grid-template-columns: 34px 1fr; }
+.app-body.nav-off.has-rail { grid-template-columns: 34px 1fr var(--rail-w, 408px); }
+.app-body.has-rail.rail-off { grid-template-columns: var(--nav-w, 232px) 1fr 34px; }
+.app-body.nav-off.has-rail.rail-off { grid-template-columns: 34px 1fr 34px; }
+.app-body.nav-off .lnav > *, .app-body.rail-off .rsb > * { display: none; }
+.pane-toggle {
+  position: absolute; top: 10px; z-index: 45; width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center; line-height: 1; font-size: 15px; cursor: pointer;
+  color: var(--ink-3); background: var(--surface); border: 1px solid var(--line); border-radius: 50%;
+}
+.pane-toggle:hover, .pane-toggle:focus-visible { color: var(--acc); border-color: var(--acc); outline: none; }

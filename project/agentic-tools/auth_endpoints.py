@@ -763,6 +763,16 @@ def _clean_panel_sizes(raw: Any) -> Dict[str, int]:
     return out
 
 
+_PANEL_COLLAPSE_KEYS = ("nav", "rail")
+
+
+def _clean_panel_collapsed(raw: Any) -> Dict[str, bool]:
+    """Keep only the known panes (left nav, right rail) with strict boolean values."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: raw[k] for k in _PANEL_COLLAPSE_KEYS if isinstance(raw.get(k), bool)}
+
+
 @router.put("/users/me/preferences", summary="Save your own appearance preferences (self-service)")
 def set_my_preferences(prefs: Dict[str, Any] = Body(...), current_user: dict = Depends(get_current_user)):
     """
@@ -773,6 +783,8 @@ def set_my_preferences(prefs: Dict[str, Any] = Body(...), current_user: dict = D
     """
     if "panelSizes" in prefs:
         prefs = {**prefs, "panelSizes": _clean_panel_sizes(prefs["panelSizes"])}
+    if "panelCollapsed" in prefs:
+        prefs = {**prefs, "panelCollapsed": _clean_panel_collapsed(prefs["panelCollapsed"])}
     ok = auth_db.set_preferences(current_user["id"], prefs)
     if not ok:
         raise HTTPException(status_code=500, detail="Could not save preferences")
