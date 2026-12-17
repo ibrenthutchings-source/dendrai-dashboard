@@ -122,6 +122,7 @@ import db
 import event_risk_map
 import governance_intel
 import risk_factor_intel
+import cam_intel
 import icfr_intel
 import filing_text_intel
 import allegation_intel
@@ -3092,7 +3093,8 @@ def edgar_risk_factor_changes(req: RiskFactorChangesRequest):
     """Deterministic year-over-year diff of 10-K Item 1A (risk_factor_intel):
     new / escalated-wording / expanded factors scored against taxonomy
     categories; removed and unclassifiable factors are listed, not scored.
-    The same 10-K also gets the Item 9A / going-concern pass (icfr_intel) and the
+    The same 10-K also gets the Item 9A / going-concern pass (icfr_intel), the auditor's-report pass
+    (cam_intel: critical audit matters, auditor ICFR opinion) and the
     concentration / Item 7A / covenant pass (filing_text_intel)."""
     try:
         meta, sub = get_company_info(req.ticker)
@@ -3119,6 +3121,12 @@ def edgar_risk_factor_changes(req: RiskFactorChangesRequest):
         for tx, items in icfr.pop("evidence").items():
             result["evidence"].setdefault(tx, []).extend(items)
         result["icfr"] = icfr
+        # Same text again: the auditor's report (critical audit matters, auditor's ICFR opinion).
+        cam = cam_intel.analyze(cur_text, filings[0]["date"], filings[0]["accession_number"],
+                                mgmt_icfr_effective=(icfr.get("item_9a") or {}).get("icfr_effective"))
+        for tx, items in cam.pop("evidence").items():
+            result["evidence"].setdefault(tx, []).extend(items)
+        result["cams"] = cam
         # Third pass over the same text: customer/supplier concentration, Item 7A
         # market risk and debt covenants (filing_text_intel).
         ftx = filing_text_intel.analyze(cur_text, filings[0]["date"], filings[0]["accession_number"])

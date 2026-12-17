@@ -315,6 +315,7 @@ python api_server.py --port 8002  # custom port
 | POST | `/edgar/financials` | XBRL financial time-series |
 | POST | `/edgar/risk-factors` | Item 1A risk factors from 10-K filings |
 | POST | `/edgar/8k-events` | Annotated 8-K material events |
+| POST | `/edgar/risk-factor-changes` | 10-K year-over-year Item 1A diff, plus the same filing's Item 9A (controls, material weakness, going concern), Item 7A, concentration and covenants, and the auditor's report (critical audit matters, auditor ICFR opinion) |
 | POST | `/edgar/peers` | Peer intelligence — 10-K-named competitors, no-data dropped (see [Peer Intelligence](#peer-intelligence)) |
 | POST | `/edgar/proxy` | DEF 14A governance sections |
 | POST | `/rss/news` | Industry RSS feed analysis |

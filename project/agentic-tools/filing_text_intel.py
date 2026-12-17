@@ -160,8 +160,14 @@ def _conc_evidence(c: dict, accession: str) -> dict[str, list[dict]]:
 
 
 # ── Item 7A ─────────────────────────────────────────────────────────────────
-_7A_HEAD = re.compile(r"quantitative\s+and\s+qualitative\s+disclosures?\s+about\s+market\s+risk", re.I)
-_7A_STOP = re.compile(r"item\s*8[\.\s:—\-–]*(?:consolidated\s+)?financial\s+statements", re.I)
+_7A_TITLE = r"quantitative\s+and\s+qualitative\s+disclosures?\s+about\s+market\s+risks?"
+# A real heading starts its line, optionally as "Item 7A." / "ITEM 7A -". A cross-reference ('see the section
+# titled "Quantitative and Qualitative Disclosures About Market Risk"') does not, and used to be taken as the
+# section start, which made the "section" run for tens of thousands of characters of unrelated text.
+_7A_HEAD = re.compile(r"^[ \t]*(?:part\s+ii[\.,]?\s*)?(?:item\s*7a[\.\s:—\-–]*)?" + _7A_TITLE, re.I | re.M)
+_7A_STOP = re.compile(r"^[ \t]*item\s*8\b|^[ \t]*(?:consolidated\s+)?financial\s+statements\s+and\s+supplementa(?:ry|l)\s+data|"
+                      r"item\s*8[\.\s:—\-–]*(?:consolidated\s+)?financial\s+statements|^[ \t]*report\s+of\s+independent\s+registered", re.I | re.M)
+_7A_NO_STOP_CHARS = 8_000   # no closing heading found: do not guess a long section
 _NOT_REQ = re.compile(r"smaller\s+reporting\s+compan[^.]{0,120}(?:not\s+required|not\s+applicable)|"
                       r"(?:not\s+required|not\s+applicable)[^.]{0,120}smaller\s+reporting", re.I)
 _SENS_TRIGGER = re.compile(r"hypothetical|basis[- ]point|\bbps\b|\d+(?:\.\d+)?\s*%\s+(?:change|increase|decrease|adverse|"
@@ -176,19 +182,24 @@ _EXPOSURES = {
 
 
 def extract_item_7a(text: str) -> str:
-    """Longest 'Quantitative and Qualitative Disclosures About Market Risk' block
-    (the first hit is normally the table of contents). Also finds a 7A that
-    points to an MD&A sub-heading of the same name."""
+    """The Item 7A section: each heading-like start is tried (a table-of-contents row is skipped because the
+    next heading follows within a few hundred characters) and the longest properly closed section wins.
+    A section with no closing heading is kept only to a short length."""
     if not text:
         return ""
-    best = ""
+    best, loose = "", ""
     for m in _7A_HEAD.finditer(text):
         st = m.start()
-        stop = _7A_STOP.search(text, st + 200)
-        sec = text[st: stop.start() if stop else min(len(text), st + 30_000)]
-        if len(sec) > len(best):
-            best = sec
-    return best[:60_000]
+        stop = _7A_STOP.search(text, m.end() + 200)
+        if stop:
+            sec = text[st: stop.start()]
+            if len(sec) > len(best):
+                best = sec
+        else:
+            sec = text[st: st + _7A_NO_STOP_CHARS]
+            if len(sec) > len(loose):
+                loose = sec
+    return (best or loose)[:60_000]
 
 
 def _amount(s: str) -> Optional[float]:

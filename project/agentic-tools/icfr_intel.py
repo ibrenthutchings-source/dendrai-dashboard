@@ -77,7 +77,7 @@ def extract_item_9a(text: str) -> str:
     if cm:
         st = max(0, cm.start() - 200)
         m = _9A_STOP.search(text, cm.end() + 200)
-        sec = text[st: m.start() if m else min(len(text), st + 30_000)]
+        sec = text[st: m.start() if m else min(len(text), st + 12_000)]
         if len(sec) > len(best) and len(sec) >= 400:
             best = sec
     return best[:80_000]
@@ -113,6 +113,10 @@ _MW_REMEDIATED = re.compile(r"remediat[^.]{0,200}material weakness|material weak
 
 def parse_9a(section: str) -> dict:
     t = _norm(section)
+    # The auditor's report sometimes sits inside the captured section. Its standard sentences name "a material
+    # weakness" in the abstract ("assessing the risk that a material weakness exists", "a material weakness is a
+    # deficiency...") and are not a finding.
+    t = re.sub(r"[^.]*assessing the risk that a material weakness exists[^.]*\.|[^.]*a material weakness is a deficiency[^.]*\.", " ", t, flags=re.I)
     dc = _conclusion(t, r"disclosure controls and procedures")
     icfr = _conclusion(t, r"internal control over financial reporting")
     mw_mentions = bool(re.search(r"material weakness", t, re.I))
@@ -132,7 +136,8 @@ def parse_9a(section: str) -> dict:
     no_changes = re.search(r"(?:there were )?no (?:material )?changes? in (?:our )?internal control", t, re.I) or \
         re.search(r"did not (?:experience|have|identify) any (?:material )?changes? in (?:our )?internal control", t, re.I)
     changes = bool(re.search(r"changes? in (?:our )?internal control over financial reporting", t, re.I)) and not no_changes
-    return {"disclosure_controls_effective": dc, "icfr_effective": icfr, "material_weakness": mw,
+    mw_text = [x.strip()[:320] for x in re.split(r"(?<=[.;])\s+", t) if re.search(r"material weakness", x, re.I)][:2] if mw else []
+    return {"disclosure_controls_effective": dc, "icfr_effective": icfr, "material_weakness": mw, "material_weakness_text": mw_text,
             "weakness_remediated": remediated and not mw, "attestation": attestation, "icfr_changes": changes}
 
 
@@ -192,7 +197,7 @@ def analyze(text: str, filing_date: str = "", accession: str = "") -> dict:
             add("TX-FRQ", "Disclosure controls and procedures concluded NOT effective", 0.5, False)
             out["flags"].append("disclosure_controls_not_effective")
         if p["material_weakness"] and not icfr_bad:
-            add("TX-AUD", "Material weakness identified", 1.0, True)
+            add("TX-AUD", "Material weakness identified", 1.0, " ".join(p.get("material_weakness_text") or []) or True)
             out["flags"].append("material_weakness")
         if p["weakness_remediated"]:
             add("TX-AUD", "A previously reported material weakness was remediated (recent control failure)", 0.5, True)

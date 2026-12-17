@@ -206,6 +206,10 @@ def _get_text_capped(url: str, max_bytes: int = _MAX_DOWNLOAD_BYTES) -> Optional
         return None
 
 
+_AUDIT_REPORT_TABLE = re.compile(r"description of the matter|how we addressed the matter|critical audit matter|"
+                                 r"how the critical audit matter was addressed|why the matter is a critical audit matter", re.I)
+
+
 def _strip_html(raw: str) -> str:
     """Return plain text from an HTML string, with paragraph structure preserved.
 
@@ -221,6 +225,11 @@ def _strip_html(raw: str) -> str:
     # but never hand an unbounded string to the parser — that is the OOM path.
     # Inline-XBRL filings carry a huge hidden <ix:header> block of facts; it is not readable text.
     raw = re.sub(r"<ix:header>.*?</ix:header>", " ", raw, flags=re.I | re.S)
+    # Inline-XBRL fact wrappers and styling attributes are most of a modern filing's bytes. Unwrap the
+    # facts (their text stays) and drop style/class attributes so the parse cap below applies to real
+    # content: without this a large filer's text stopped around Note 8, before Item 9A.
+    raw = re.sub(r"</?ix:[^>]*>", "", raw, flags=re.I)
+    raw = re.sub(r"""\s(?:style|class)=(?:"[^"]*"|'[^']*')""", "", raw, flags=re.I)
     # Defensive cap on what is parsed (the OOM path): applied after the hidden block is gone.
     if len(raw) > _MAX_FILING_BYTES:
         raw = raw[:_MAX_FILING_BYTES]
@@ -236,6 +245,10 @@ def _strip_html(raw: str) -> str:
             txt = re.sub(r"\s+", " ", tag.get_text(" ", strip=True))
             if len(txt) <= 220 and re.match(r"(?i)^\W*(?:part\s+[ivx]+\b|item\s*\d)", txt):
                 tag.replace_with(NavigableString("\n\n" + txt + "\n\n"))
+            elif len(txt) <= 12_000 and _AUDIT_REPORT_TABLE.search(txt):
+                # Some auditors (EY) lay out each critical audit matter as a table; dropping it
+                # would leave "the critical audit matter communicated below" with nothing below it.
+                tag.replace_with(NavigableString("\n\n" + tag.get_text("\n\n", strip=True) + "\n\n"))
             else:
                 tag.decompose()
         for tag in soup.find_all(["p", "div", "tr", "li", "br",

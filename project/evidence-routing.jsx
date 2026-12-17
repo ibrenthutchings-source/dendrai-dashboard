@@ -243,6 +243,42 @@ function RiskFactorChanges({ data }) {
         </div>
       )}
 
+      {data.cams && (
+        <div style={{ marginTop: 8 }}>
+          <div className="kicker" style={{ marginBottom: 4 }}>10-K auditor's report — critical audit matters &amp; ICFR opinion</div>
+          {(() => {
+            const cm = data.cams;
+            const items = cm.cams?.items || [];
+            const op = cm.icfr_opinion;
+            const opChip = op === "adverse" || op === "disclaimer"
+              ? <ERChip tone="red">Auditor ICFR opinion: {op === "adverse" ? "ADVERSE" : "disclaimed"}</ERChip>
+              : op === "unqualified" ? <ERChip>✓ Auditor ICFR opinion: unqualified</ERChip>
+              : <ERChip tone="grey">No auditor ICFR opinion found</ERChip>;
+            return (
+              <>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 6 }}>{opChip}</div>
+                {!cm.cams?.found ? (
+                  <ERBanner tone="grey">No critical-audit-matters section was found in the auditor's report, so CAMs are not assessed from the 10-K. This is not a statement that there are none.</ERBanner>
+                ) : items.length === 0 ? (
+                  <ERBanner tone="grey">{cm.cams.none_communicated ? "The auditor states there are no critical audit matters." : "The auditor's report has a critical-audit-matters section, but no individual matters could be read from it. Review the filing."}</ERBanner>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5, lineHeight: 1.5 }}>
+                    {items.map((c, i) => (
+                      <li key={i}>
+                        <b>{c.title}</b>{c.note ? <span style={{ color: "var(--ink-3)" }}> · {c.note}</span> : null}
+                        <span style={{ color: "var(--ink-3)" }}> · {c.topic} → {c.tx}</span>
+                        {c.summary && <div style={{ color: "var(--ink-3)" }}>{c.summary}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 4 }}>A critical audit matter is where the auditor found the judgment hardest. It is not an error finding, so each scores a light +0.2 on its category.</div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
       {data.filing_text && (() => {
         const ft = data.filing_text, c = ft.concentration || {}, mr = ft.market_risk || {}, cov = ft.covenants || {};
         const money = (v) => window.fmtMoneyM(v / 1e6, 0);
