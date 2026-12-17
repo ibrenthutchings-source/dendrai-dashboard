@@ -362,10 +362,11 @@ function EvidenceRoutingReview({ routing, notAssessed = [], risks = [], onAckGat
         {events.length === 0 ? (
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>No 8-K events were retrieved for this entity.</div>
         ) : (
-          <table style={{ width: "100%", fontSize: 11.5, borderCollapse: "collapse" }}>
+          <table style={{ width: "100%", fontSize: 11.5, borderCollapse: "collapse", tableLayout: "fixed" }}>
+            <colgroup><col style={{ width: 84 }}/><col style={{ width: 96 }}/><col style={{ width: 96 }}/><col/><col style={{ width: "22%" }}/></colgroup>
             <thead>
               <tr style={{ textAlign: "left", color: "var(--ink-3)" }}>
-                <th style={{ padding: "3px 6px" }}>Filed</th><th>Item(s)</th><th>Status</th><th>Routed to (likelihood points)</th><th>Content detail</th>
+                {["Filed", "Item(s)", "Status", "Routed to (likelihood points)", "Content detail"].map(h => <th key={h} style={{ padding: "3px 8px", fontWeight: 500 }}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -373,11 +374,15 @@ function EvidenceRoutingReview({ routing, notAssessed = [], risks = [], onAckGat
                 const detail = Object.entries(e.details || {}).map(([k, v]) => detailLine(k, v)).filter(Boolean).join(" · ");
                 return (
                   <tr key={e.id} style={{ borderTop: "1px solid var(--line, #e4e4e7)", verticalAlign: "top" }}>
-                    <td style={{ padding: "4px 6px", whiteSpace: "nowrap" }}>{e.filingDate}</td>
-                    <td>{(e.items || []).join(", ")}</td>
-                    <td><ERChip tone={e.mappingStatus === "mapped" ? "grey" : "amber"}>{e.mappingStatus === "review" ? "needs review" : e.mappingStatus}</ERChip>{" "}
-                        {e.severity && <ERChip tone={e.severity === "P1" ? "red" : "grey"}>{e.severity}</ERChip>}</td>
-                    <td>
+                    <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>{e.filingDate}</td>
+                    <td style={{ padding: "6px 8px", overflowWrap: "anywhere" }}>{(e.items || []).join(", ")}</td>
+                    <td style={{ padding: "6px 8px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+                        <ERChip tone={e.mappingStatus === "mapped" ? "grey" : "amber"}>{e.mappingStatus === "review" ? "needs review" : e.mappingStatus}</ERChip>
+                        {e.severity && <ERChip tone={e.severity === "P1" ? "red" : "grey"}>{e.severity}</ERChip>}
+                      </div>
+                    </td>
+                    <td style={{ padding: "6px 8px", lineHeight: 1.45 }}>
                       {(e.routing || []).length ? groupRouting(e.routing).map((g, i) => (
                         <div key={i} style={{ marginBottom: 3 }}>
                           <b>{g.name}</b> <b>{fmtPts(g.total)}</b>
@@ -387,12 +392,12 @@ function EvidenceRoutingReview({ routing, notAssessed = [], risks = [], onAckGat
                             </div>
                           ))}
                         </div>
-                      )) : <span style={{ color: "var(--ink-3)" }}>not scored</span>}
+                      )) : (e.unscoredItems || []).length === 0 && <span style={{ color: "var(--ink-3)" }}>not scored</span>}
                       {(e.unscoredItems || []).map((u, i) => (
-                        <div key={`u${i}`} style={{ color: "var(--ink-3)" }}>Item {u.item} not scored — {u.reason}</div>
+                        <div key={`u${i}`} style={{ color: "var(--ink-3)", marginTop: i ? 4 : 0 }}><b style={{ fontWeight: 500, color: "var(--ink-2)" }}>Item {u.item}</b> · not scored. {u.reason}</div>
                       ))}
                     </td>
-                    <td>{detail || "—"}{e.needsReview && !detail && " (filing text unavailable — classify manually)"}</td>
+                    <td style={{ padding: "6px 8px", color: detail ? undefined : "var(--ink-3)", overflowWrap: "anywhere", lineHeight: 1.45 }}>{detail || "—"}{e.needsReview && !detail && " (filing text unavailable — classify manually)"}</td>
                   </tr>
                 );
               })}
