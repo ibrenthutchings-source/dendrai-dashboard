@@ -1399,6 +1399,25 @@ function App() {
     setAdjustOpen(true);
   }, [output.s2?.risks, log]);
 
+  // Grey Swan event that is not on the register: add its risk category as a draft and send it through
+  // Gate 1. It is a draft (_isNew), so it is never bulk-approved: a reviewer has to score it and a
+  // manager approves the adjustment, like any other new risk.
+  const addGreySwanRisk = useCallback((event, txId) => {
+    const cat = RISK_ENGINE.CATALOG_BY_ID && RISK_ENGINE.CATALOG_BY_ID[txId];
+    const risksNow = output.s2?.risks || [];
+    if (!cat || risksNow.some(r => r.id === txId)) return;
+    const newRisk = {
+      id: txId, name: cat.name, category: cat.category,
+      score: event.starting_score ?? 4.5, velocity: 0, ce: "ADEQUATE", rag: event.starting_rag || "G",
+      evidence: [{ label: `Added from Grey Swan scenario: ${event.name}`, points: 0, source: "Grey Swan" }],
+      _isNew: true, _source: "grey_swan", _origin: event.name,
+    };
+    setOutput(prev => ({ ...prev, s2: { ...(prev.s2 || {}), risks: [...(prev.s2?.risks || []), newRisk] } }));
+    setRiskApprovals(prev => ({ ...prev, [txId]: { status: "pending" } }));
+    setGateState(prev => ({ ...prev, g1: "pending" }));
+    log(`Grey Swan "${event.name}" added to the risk loop as ${cat.name}; sent to Gate 1 for review`);
+  }, [output.s2?.risks, log]);
+
   // Each item's disposition is already persisted individually as it's actioned
   // (submitApprovalTask, above) — confirming the gate just unblocks the pipeline
   // and folds any adjustments into output.sN so downstream stages see them.
@@ -3493,6 +3512,8 @@ function App() {
               historicalAnalogs={hasRun ? profile.historicalAnalogs : null}
               peerTickers={(govPeerData && govPeerData.ticker === String(cfg.ticker || "").toUpperCase() ? (govPeerData.peers || []) : []).map(p => p && p.ticker).filter(Boolean)}
               governanceScenario={hasRun ? profile.governanceScenario : null}
+              onAddGreySwanRisk={addGreySwanRisk}
+              onOpenGate1={() => navigateToScreen("pipeline", { pipelineFocus: "g1" })}
               eventProbabilities={hasRun ? profile.eventProbabilities : null}
               risks={output.s2?.risks || (hasRun ? profile.risks : null)}
               ticker={cfg.ticker || ""} />

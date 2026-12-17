@@ -22,15 +22,18 @@ function plainRiskText(text, lookup) {
   });
 }
 
-function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker, risks, peerTickers }) {
+function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker, risks, peerTickers, onAddGreySwanRisk, onOpenGate1 }) {
   const [off, setOff] = React.useState({}); // scenarios the user has un-ticked for print / download
   const nameOf = React.useMemo(() => riskNameLookup(risks), [risks]);
   const plainName = k => nameOf[String(k).toUpperCase()] || k;
+  // The AI-oversight scenario is shown only when it is one of the events on the Grey Swan list above it.
+  const gsListed = greySwan ? [greySwan, ...(Array.isArray(greySwan.alternatives) ? greySwan.alternatives : [])] : [];
+  const showAiOversight = !!(governanceScenario && gsListed.some(g => g.id === governanceScenario.id || g.name === governanceScenario.name));
   if (!scenarios) return <Empty>Run the risk loop to fill in these scenarios. Once the most likely case is set, the Bear (worse) and Bull (better) cases are built automatically from economic indicators.</Empty>;
   const exportItems = [
     ...scenarios.map(sc => ({ id: sc.id, label: { bear: "Bear", base: "Base", bull: "Bull" }[sc.id] || String(sc.id).toUpperCase() })),
     greySwan && { id: "grey-swan", label: "Grey Swan" },
-    governanceScenario && { id: "ai-oversight", label: "AI oversight" },
+    showAiOversight && { id: "ai-oversight", label: "AI oversight" },
     reverseStress && { id: "breaking-point", label: "Breaking point" },
     historicalAnalogs && historicalAnalogs.length > 0 && { id: "past-crises", label: "Past crises" },
   ].filter(Boolean);
@@ -39,7 +42,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
       <div className="panel-head">
         <div>
           <div className="kicker">What-if scenarios</div>
-          <div className="panel-title mt-8">Bear · Base · Bull · Grey Swan · Breaking Point · Past Crises Replayed · AI Oversight</div>
+          <div className="panel-title mt-8">Bear · Base · Bull · Grey Swan · Breaking Point · Past Crises Replayed{showAiOversight ? " · AI Oversight" : ""}</div>
           <div className="panel-sub">Three worked-out futures: Bear (things go badly), Base (most likely) and Bull (things go well). Each shows what happens to sales, margins and the risk scores. A Grey Swan is an unlikely but believable event that is not on the risk register today, followed through 90 days to show how it could snowball. The sections below add a "breaking point" check (how much would have to go wrong before the business is in serious trouble), replays of real past crises, and an AI-oversight scenario.</div>
         </div>
       </div>
@@ -108,8 +111,8 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
         ))}
       </div>
 
-      {greySwan && <div data-scen-id="grey-swan"><GreySwanWatchlist key={`${ticker}-${greySwan.as_of}`} data={greySwan} ticker={ticker}/></div>}
-      {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
+      {greySwan && <div data-scen-id="grey-swan"><GreySwanWatchlist key={`${ticker}-${greySwan.as_of}`} data={greySwan} ticker={ticker} risks={risks} onAddRisk={onAddGreySwanRisk} onOpenGate1={onOpenGate1}/></div>}
+      {showAiOversight && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario} risks={risks} onAddRisk={onAddGreySwanRisk} onOpenGate1={onOpenGate1}/></div>}
       {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
       {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs} ticker={ticker} peerTickers={peerTickers} greySwan={greySwan}/></div>}
     </div>
@@ -606,37 +609,93 @@ function GsLikelihood({ data, ticker }) {
   );
 }
 
-// ---------- GREY SWAN WATCHLIST: the lead event plus the next-most-likely ones, click to switch ----------
-function GreySwanWatchlist({ data, ticker }) {
+// Is this Grey Swan event already a risk on the register? The event names the risk categories it would hit
+// (selection.categories, e.g. TX-CYB); a register risk in any of them covers it. Read from the live register
+// the reviewer sees, so a risk added a moment ago shows up straight away.
+const GS_RAG_WORD = { R: "HIGH", A: "MEDIUM", G: "LOW" };
+function gsRegisterStatus(item, risks) {
+  const cats = (item && item.selection && item.selection.categories) || [];
+  const reg = Array.isArray(risks) ? risks : [];
+  const matches = reg.filter(r => cats.includes(r.id)).sort((a, b) => (b.score || 0) - (a.score || 0));
+  const best = matches[0] || null;
+  const missing = cats.filter(c => !reg.some(r => r.id === c));
+  return { cats, matches, best, missing, on: !!best, pending: !!(best && best._isNew), canAdd: !best && cats.length > 0 };
+}
+function GsRegisterChip({ st }) {
+  if (!st.cats.length) return <span className="mono" style={{color: "var(--ink-3)"}}>n/a</span>;
+  if (!st.on) return <span className="gs-reg-chip off">Not on register</span>;
+  const rag = st.best.rag || "G";
+  return <span className={"gs-reg-chip on " + rag} title={st.best.name}>{st.pending ? "Added · awaiting review" : `Already a risk · ${GS_RAG_WORD[rag] || rag} ${Number(st.best.score).toFixed(1)}`}</span>;
+}
+
+function GsRegisterBanner({ data, risks, onAddRisk, onOpenGate1 }) {
+  const st = gsRegisterStatus(data, risks);
+  if (!st.cats.length) return null;
+  const catName = id => (window.RISK_ENGINE && window.RISK_ENGINE.CATALOG_BY_ID && window.RISK_ENGINE.CATALOG_BY_ID[id] || {}).name || id;
+  if (st.on) {
+    const b = st.best, rag = b.rag || "G";
+    return (
+      <div className={"gs-reg-banner on " + rag} role="status">
+        <div>
+          <strong>{st.pending ? "Added to the risk loop. Waiting for Gate 1 review." : "Already a risk on your register."}</strong>{" "}
+          {b.name} is rated <strong>{GS_RAG_WORD[rag] || rag}</strong> ({Number(b.score).toFixed(1)} out of 25) today.
+          {st.matches.length > 1 && <> Also covered by {st.matches.slice(1).map(m => m.name).join(", ")}.</>}
+          {st.pending && <> It stays a draft until a reviewer scores and approves it.</>}
+        </div>
+        {st.pending && onOpenGate1 && <button type="button" className="btn btn-sm" onClick={onOpenGate1}>Open Gate 1 review</button>}
+      </div>
+    );
+  }
+  const target = st.missing[0];
+  return (
+    <div className="gs-reg-banner off" role="status">
+      <div>
+        <strong>Not on your risk register.</strong> No assessed risk covers {st.cats.map(catName).join(" or ")}. Add it to the risk loop and it goes to Gate 1 for a reviewer to score and approve before it counts.
+      </div>
+      {onAddRisk && <button type="button" className="btn btn-sm primary" onClick={() => onAddRisk(data, target)}>Add to risk loop</button>}
+    </div>
+  );
+}
+
+// ---------- GREY SWAN WATCHLIST: the lead event plus the next-most-likely ones, details for any of them ----------
+function GreySwanWatchlist({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
   const alts = Array.isArray(data.alternatives) ? data.alternatives : [];
   const items = [data, ...alts];
   const [sel, setSel] = React.useState(0);
+  const [open, setOpen] = React.useState(true);
   const cur = items[Math.min(sel, items.length - 1)];
   const sales = d => d.peak_impact_m > 0 ? window.fmtMoneyM(d.peak_impact_m) : `~${Math.abs(d.revenue_impact_pct)}% of a year`;
+  const pick = i => { if (i === sel) setOpen(o => !o); else { setSel(i); setOpen(true); } };
   return (
     <div>
       {items.length > 1 && (
         <div className="gs-watch">
           <div className="gs-watch-head">
             <span className="gs-watch-title">Other events that could cascade within 90 days</span>
-            <span className="gs-watch-sub">Ranked by how strongly this company's filings, news, risk register and numbers point to each. Select one to see its 90-day path.</span>
+            <span className="gs-watch-sub">Ranked by how strongly this company's filings, news, risk register and numbers point to each. Select any event to open or close its detail below.</span>
           </div>
-          <div className="gs-watch-rows" role="tablist">
+          <div className="gs-watch-rows">
             <div className="gs-watch-row gs-watch-cols" aria-hidden="true">
-              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Loss at day 90</span>
+              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Loss at day 90</span><span>On risk register?</span><span></span>
             </div>
-            {items.map((it, i) => (
-              <button key={it.name} role="tab" aria-selected={i === sel} className={"gs-watch-row" + (i === sel ? " on" : "")} onClick={() => setSel(i)}>
-                <span className="gs-watch-name">{i === 0 && <span className="gs-watch-lead">Most likely</span>}{it.name}</span>
-                <span className="mono">{gsPct(it.probability_pct)}</span>
-                <span className="mono">{it.ending_score.toFixed(1)}</span>
-                <span className="mono" title={it.financial_impact ? it.financial_impact.headline_label : undefined}>{sales(it)}{it.financial_impact ? <span style={{display: "block", fontSize: 9.5, color: "var(--ink-3)", fontFamily: "inherit"}}>{it.financial_impact.channel_label}</span> : null}</span>
-              </button>
-            ))}
+            {items.map((it, i) => {
+              const st = gsRegisterStatus(it, risks);
+              const isOpen = i === sel && open;
+              return (
+                <button key={it.name} type="button" aria-expanded={isOpen} className={"gs-watch-row" + (i === sel ? " on" : "")} onClick={() => pick(i)}>
+                  <span className="gs-watch-name">{i === 0 && <span className="gs-watch-lead">Most likely</span>}{it.name}</span>
+                  <span className="mono">{gsPct(it.probability_pct)}</span>
+                  <span className="mono">{it.ending_score.toFixed(1)}</span>
+                  <span className="mono" title={it.financial_impact ? it.financial_impact.headline_label : undefined}>{sales(it)}{it.financial_impact ? <span style={{display: "block", fontSize: 9.5, color: "var(--ink-3)", fontFamily: "inherit"}}>{it.financial_impact.channel_label}</span> : null}</span>
+                  <GsRegisterChip st={st}/>
+                  <span className="gs-watch-more">{isOpen ? "Hide details ▴" : "View details ▾"}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
-      <GreySwanCard key={cur.name} data={cur} ticker={cur === data ? ticker : undefined}/>
+      {(open || items.length === 1) && <GreySwanCard key={cur.name} data={cur} ticker={cur === data ? ticker : undefined} risks={risks} onAddRisk={onAddRisk} onOpenGate1={onOpenGate1}/>}
     </div>
   );
 }
@@ -684,7 +743,7 @@ function GsFinancialPanel({ fi }) {
 }
 
 // ---------- GREY SWAN / AI GOVERNANCE — 90-day cascade timeline ----------
-function GreySwanCard({ data, ticker }) {
+function GreySwanCard({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
   const ragColor = { R: "var(--red)",       A: "var(--amber)",       G: "var(--green)" };
   const ragInk   = { R: "var(--red-ink)",   A: "var(--amber-ink)",   G: "var(--green-ink)" };
   const ragSoft  = { R: "var(--red-soft)",  A: "var(--amber-soft)",  G: "var(--green-soft)" };
@@ -693,6 +752,7 @@ function GreySwanCard({ data, ticker }) {
 
   return (
     <div className="grey-swan">
+      <GsRegisterBanner data={data} risks={risks} onAddRisk={onAddRisk} onOpenGate1={onOpenGate1}/>
       <div className="gs-head">
         <div className="gs-head-l">
           <div className="gs-tag">

@@ -3377,7 +3377,7 @@ select.code-input { appearance: none; cursor: pointer; padding-right: 28px;
 .gs-watch-title { font-size: 13px; font-weight: 600; color: var(--ink); }
 .gs-watch-sub { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
 .gs-watch-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 130px 130px 130px; gap: 12px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px 120px 170px 100px; gap: 12px; align-items: center;
   width: 100%; text-align: left; font: inherit; color: var(--ink-2); background: none; border: 0;
   border-top: 1px solid var(--line); padding: 9px 8px; cursor: pointer; border-radius: 0;
 }
@@ -3386,7 +3386,7 @@ button.gs-watch-row.on { background: var(--surface-2); box-shadow: inset 3px 0 0
 .gs-watch-cols { cursor: default; border-top: 0; padding-top: 2px; padding-bottom: 4px; font-family: "Geist Mono", monospace; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 .gs-watch-name { font-size: 12.5px; line-height: 1.35; }
 .gs-watch-lead { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 999px; font-size: 10px; background: var(--acc-soft); color: var(--acc-ink); font-weight: 500; }
-@media (max-width: 900px) { .gs-watch-row { grid-template-columns: minmax(0, 1fr) 70px 70px 90px; gap: 8px; } }
+@media (max-width: 900px) { .gs-watch-row { grid-template-columns: minmax(0, 1fr) 60px 60px 80px 120px 80px; gap: 8px; } }
 
 /* ---------------- Resizable panels ---------------- */
 .main-top { flex-shrink: 0; }
@@ -3408,3 +3408,16 @@ body.pane-resizing-x, body.pane-resizing-x * { cursor: col-resize !important; }
 body.pane-resizing-y, body.pane-resizing-y * { cursor: row-resize !important; }
 /* below tablet width the layout is fixed by the breakpoints in styles.css, so there is nothing to drag */
 @media (max-width: 900px) { .pane-resizer-v:not(.pane-resizer-chat) { display: none; } }
+
+.gs-watch-more { font-size: 11px; color: var(--acc); white-space: nowrap; }
+.gs-reg-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; line-height: 1.4; border: 1px solid var(--line); color: var(--ink-3); }
+.gs-reg-chip.on.R { background: var(--red-soft); color: var(--red-ink); border-color: transparent; }
+.gs-reg-chip.on.A { background: var(--amber-soft); color: var(--amber-ink); border-color: transparent; }
+.gs-reg-chip.on.G { background: var(--green-soft); color: var(--green-ink); border-color: transparent; }
+.gs-reg-chip.off { border-style: dashed; }
+.gs-reg-banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); }
+.gs-reg-banner.on.R { background: var(--red-soft); color: var(--red-ink); border-color: transparent; }
+.gs-reg-banner.on.A { background: var(--amber-soft); color: var(--amber-ink); border-color: transparent; }
+.gs-reg-banner.on.G { background: var(--green-soft); color: var(--green-ink); border-color: transparent; }
+.gs-reg-banner.off { border-style: dashed; }
+.gs-reg-banner .btn { flex-shrink: 0; }
