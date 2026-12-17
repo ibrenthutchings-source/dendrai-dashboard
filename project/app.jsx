@@ -461,6 +461,12 @@ function App() {
   // when the effect was created — reading state directly there can never
   // see a run that started after mount, which is exactly the race this
   // exists to catch).
+  const viewTickerRef = useRef(null);     // ticker whose saved run the loop views are showing (when no run is live)
+  const restoreDoneRef = useRef(false);
+  const cfgTickerRef = useRef("");
+  const hasRunRef = useRef(false);
+  const pendingReplayRef = useRef(null);
+  const _normTicker = (t) => String(t || "").trim().toUpperCase();
   const runningRef = useRef(false);
   useEffect(() => { runningRef.current = running; }, [running]);
   const [hasRun, setHasRun] = useState(false);
@@ -896,46 +902,52 @@ function App() {
   // was misplaced.
   const [manualAudits, setManualAudits] = useState([]);
 
+  cfgTickerRef.current = cfg.ticker;
+  hasRunRef.current = hasRun;
+  pendingReplayRef.current = typeof pendingReplay !== "undefined" ? pendingReplay : null;
+  // Show a saved run (per-ticker snapshot) in the loop views. Only touches setters and refs, so the
+  // mount-time restore and the ticker-change restore below can both use it.
+  const applyLoop = (s) => {
+    if (s.output)                                    setOutput(_sanitizeRunOutput(s.output));
+    const ss = s.stageState || s.stage_state;
+    if (ss)                                          setStageState(ss);
+    const gs = s.gateState || s.gate_state;
+    if (gs)                                          setGateState(gs);
+    const ll = s.loopLog || s.loop_log;
+    if (ll)                                          { setLoopLog(ll); loopLogRef.current = ll; }
+    if (s.hasRun || s.has_run)                       setHasRun(true);
+    if (s.livefacts)                                 setLivefacts(s.livefacts);
+    const pra = s.perRiskAppetite || s.per_risk_appetite;
+    if (pra)                                         setPerRiskAppetite(pra);
+    const ra = s.riskApprovals || s.risk_approvals;
+    if (ra)                                          setRiskApprovals(ra);
+    const sa = s.scopeApprovals || s.scope_approvals;
+    if (sa)                                          setScopeApprovals(sa);
+    const ma = s.manualAudits || s.manual_audits;
+    if (ma)                                          { setManualAudits(ma); manualAuditsRef.current = ma; }
+    const nr = s.narrativeResult || s.narrative_result;
+    if (nr)                                          setNarrativeResult(nr);
+    const hf = s.hubFocus ?? s.hub_focus;
+    if (hf !== undefined)                            setHubFocus(hf);
+    // profile holds the actual chart data (forecasts.revenue/margin/eps/...)
+    // rendered by pipeline.jsx — without restoring it, stage/gate state comes
+    // back as "complete" but the charts silently show the hardcoded mock
+    // default profile instead of the last real run's data.
+    if (s.profile)                                   setProfile(s.profile);
+    // runId is a ref (not state) because it's mutated mid-run without
+    // needing a re-render — but that also means it was never part of the
+    // restore, so every runId-scoped fetch (SOX scope, approval status,
+    // etc.) silently got null on a fresh page load even though the rest
+    // of the run looked "restored". Mutating it here is safe before the
+    // setters above trigger their re-render — same pattern already used
+    // for loopLogRef/manualAuditsRef alongside their setState calls.
+    const rid = s.runId || s.run_id;
+    if (rid)                                          runIdRef.current = rid;
+  };
+
   // ---- Last loop persistence — DB primary, localStorage fallback ----
   useEffect(() => {
     (async () => {
-      const applyLoop = (s) => {
-        if (s.output)                                    setOutput(_sanitizeRunOutput(s.output));
-        const ss = s.stageState || s.stage_state;
-        if (ss)                                          setStageState(ss);
-        const gs = s.gateState || s.gate_state;
-        if (gs)                                          setGateState(gs);
-        const ll = s.loopLog || s.loop_log;
-        if (ll)                                          { setLoopLog(ll); loopLogRef.current = ll; }
-        if (s.hasRun || s.has_run)                       setHasRun(true);
-        if (s.livefacts)                                 setLivefacts(s.livefacts);
-        const pra = s.perRiskAppetite || s.per_risk_appetite;
-        if (pra)                                         setPerRiskAppetite(pra);
-        const ra = s.riskApprovals || s.risk_approvals;
-        if (ra)                                          setRiskApprovals(ra);
-        const sa = s.scopeApprovals || s.scope_approvals;
-        if (sa)                                          setScopeApprovals(sa);
-        const ma = s.manualAudits || s.manual_audits;
-        if (ma)                                          { setManualAudits(ma); manualAuditsRef.current = ma; }
-        const nr = s.narrativeResult || s.narrative_result;
-        if (nr)                                          setNarrativeResult(nr);
-        const hf = s.hubFocus ?? s.hub_focus;
-        if (hf !== undefined)                            setHubFocus(hf);
-        // profile holds the actual chart data (forecasts.revenue/margin/eps/...)
-        // rendered by pipeline.jsx — without restoring it, stage/gate state comes
-        // back as "complete" but the charts silently show the hardcoded mock
-        // default profile instead of the last real run's data.
-        if (s.profile)                                   setProfile(s.profile);
-        // runId is a ref (not state) because it's mutated mid-run without
-        // needing a re-render — but that also means it was never part of the
-        // restore, so every runId-scoped fetch (SOX scope, approval status,
-        // etc.) silently got null on a fresh page load even though the rest
-        // of the run looked "restored". Mutating it here is safe before the
-        // setters above trigger their re-render — same pattern already used
-        // for loopLogRef/manualAuditsRef alongside their setState calls.
-        const rid = s.runId || s.run_id;
-        if (rid)                                          runIdRef.current = rid;
-      };
       // Last-run state is saved per-ticker (see api_server.py's _loop_state_key)
       // so restoring shows the last run for the ticker actually configured,
       // not whichever ticker anyone last ran the loop for. The config-restore
@@ -966,6 +978,7 @@ function App() {
           // with nothing left to click. If a run is already live by the
           // time this resolves, its own state is authoritative — skip.
           if (runningRef.current) return;
+          viewTickerRef.current = _normTicker(ticker);
           applyLoop(body);
           return;
         }
@@ -974,10 +987,40 @@ function App() {
       try {
         if (runningRef.current) return;
         const raw = localStorage.getItem(`dendrai.lastLoop:${ticker}`);
-        if (raw) applyLoop(JSON.parse(raw));
+        if (raw) { viewTickerRef.current = _normTicker(ticker); applyLoop(JSON.parse(raw)); }
       } catch {}
-    })();
+    })().finally(() => { if (!viewTickerRef.current) viewTickerRef.current = _normTicker(cfgTickerRef.current); restoreDoneRef.current = true; });
   }, []);
+
+  // ---- Switching the company in Mission Control: show THAT company's last run ----
+  // The restore above runs once at page load, so changing the ticker used to leave the previous company's
+  // run on screen. Once the ticker settles (debounced, so typing "NV" on the way to "NVDA" loads nothing),
+  // load that ticker's saved run, or clear the loop views when it has none. Nothing is deleted: the old
+  // company's run stays saved and comes back when you switch back.
+  useEffect(() => {
+    if (!restoreDoneRef.current) return;
+    const want = _normTicker(cfg.ticker);
+    if (!want) return;
+    const timer = setTimeout(async () => {
+      if (runningRef.current || pendingReplayRef.current) return;
+      const onScreen = hasRunRef.current ? _normTicker(profileRef.current?.entity?.ticker) : viewTickerRef.current;
+      if (want === onScreen) return;
+      let saved = null;
+      try {
+        const res = await fetch(`/api/mcp/loop/last-state?ticker=${encodeURIComponent(want)}`);
+        if (res.ok) saved = await res.json();
+      } catch {}
+      if (!saved) {
+        try { const raw = localStorage.getItem(`dendrai.lastLoop:${want}`); if (raw) saved = JSON.parse(raw); } catch {}
+      }
+      // The ticker may have changed again, or a run started, while we were fetching.
+      if (runningRef.current || _normTicker(cfgTickerRef.current) !== want) return;
+      clearLoopView();
+      viewTickerRef.current = want;
+      if (saved) { applyLoop(saved); log(`Showing the last saved run for ${want}`); }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [cfg.ticker]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hasRun) return;
     const payload = {
@@ -2654,7 +2697,8 @@ function App() {
     setRunning(false);
   }
 
-  function resetAll() {
+  // Empty the loop views (no persistence touched). resetAll adds the deletion of the saved run on top.
+  function clearLoopView() {
     setLoopProgress(null);
     setIntake(null);
     setStageState({});
@@ -2685,6 +2729,10 @@ function App() {
     setGovFetchError(null);
     setGovPeerError(null);
     setAutoCodeYaml(null);
+  }
+
+  function resetAll() {
+    clearLoopView();
     // Clear the run this profile actually belongs to, not whatever's
     // currently typed in the ticker field — see the persist effect above for
     // why cfg.ticker can't be trusted here either.
