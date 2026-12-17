@@ -3444,6 +3444,7 @@ function App() {
               greySwan={hasRun ? profile.greySwan : null}
               reverseStress={hasRun ? profile.reverseStress : null}
               historicalAnalogs={hasRun ? profile.historicalAnalogs : null}
+              peerTickers={(govPeerData && govPeerData.ticker === String(cfg.ticker || "").toUpperCase() ? (govPeerData.peers || []) : []).map(p => p && p.ticker).filter(Boolean)}
               governanceScenario={hasRun ? profile.governanceScenario : null}
               eventProbabilities={hasRun ? profile.eventProbabilities : null}
               risks={output.s2?.risks || (hasRun ? profile.risks : null)}

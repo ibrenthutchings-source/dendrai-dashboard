@@ -22,7 +22,7 @@ function plainRiskText(text, lookup) {
   });
 }
 
-function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker, risks }) {
+function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs, governanceScenario, eventProbabilities, ticker, risks, peerTickers }) {
   const [off, setOff] = React.useState({}); // scenarios the user has un-ticked for print / download
   const nameOf = React.useMemo(() => riskNameLookup(risks), [risks]);
   const plainName = k => nameOf[String(k).toUpperCase()] || k;
@@ -111,7 +111,7 @@ function ScenariosPanel({ scenarios, greySwan, reverseStress, historicalAnalogs,
       {greySwan && <div data-scen-id="grey-swan"><GreySwanWatchlist key={`${ticker}-${greySwan.as_of}`} data={greySwan} ticker={ticker}/></div>}
       {governanceScenario && <div data-scen-id="ai-oversight"><GreySwanCard data={governanceScenario}/></div>}
       {reverseStress && <div data-scen-id="breaking-point"><ReverseStressCard data={reverseStress}/></div>}
-      {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs}/></div>}
+      {historicalAnalogs && historicalAnalogs.length > 0 && <div data-scen-id="past-crises"><HistoricalAnalogsGrid data={historicalAnalogs} ticker={ticker} peerTickers={peerTickers} greySwan={greySwan}/></div>}
     </div>
   );
 }
@@ -327,39 +327,96 @@ function ReverseStressCard({ data }) {
 }
 
 // ---------- HISTORICAL ANALOGS — real macro shocks replayed against current ratios ----------
-function HistoricalAnalogsGrid({ data }) {
+function HistoricalAnalogsGrid({ data, ticker, peerTickers, greySwan }) {
+  const [replay, setReplay] = React.useState(null);            // null = loading | "error" | the /edgar/crisis-replay response
+  const peerKey = (peerTickers || []).slice(0, 8).join(",");
+  React.useEffect(() => {
+    if (!ticker || !(window.MCP && window.MCP.fetchCrisisReplay)) { setReplay("error"); return; }
+    let live = true;
+    setReplay(null);
+    window.MCP.fetchCrisisReplay(ticker, peerKey ? peerKey.split(",") : []).then(r => live && setReplay(r || "error")).catch(() => live && setReplay("error"));
+    return () => { live = false; };
+  }, [ticker, peerKey]);
+  const cards = React.useMemo(() => window.RISK_ENGINE.mergeCrisisReplay(data, replay && replay !== "error" ? replay : null), [data, replay]);
+  const pc = v => v == null ? "–" : `${v > 0 ? "+" : ""}${v}%`;
+  const pts = v => v == null ? "–" : `${v > 0 ? "+" : ""}${v} pts`;
+  const fy = d => d ? new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+  const prec = greySwan && greySwan.precedent;
   return (
     <div style={{marginTop: 14}}>
-      <div className="kicker">Past crises replayed on today's numbers</div>
-      <div className="panel-sub" style={{marginBottom: 10}}>Real past economic shocks, applied to this company's current figures based on how this industry has historically reacted to the economy. These are not made-up assumptions.</div>
+      <div className="kicker">Past crises: what actually happened to this company</div>
+      <div className="panel-sub" style={{marginBottom: 10}}>
+        {replay === null ? "Reading this company's own filings for each shock…"
+          : replay === "error" ? "The company's filings could not be read, so these are industry-model estimates, not its own history."
+          : "Each card shows the company's own reported results through the shock, next to its peers. Shocks that did not hurt it, or that no filing covers, are shown briefly and are not modelled."}
+      </div>
+      {prec && (
+        <div className="scen-card analog" style={{marginBottom: 10}}>
+          <div className="scen-name">Closest real precedent for the lead event: {prec.name} <span style={{fontWeight: 400, color: "var(--ink-3)"}}>({prec.when})</span></div>
+          <div className="scen-desc">{prec.what}</div>
+          <div style={{fontSize: 11, color: "var(--ink-2)"}}>{prec.lesson}</div>
+          <div style={{fontSize: 10, color: "var(--ink-3)", marginTop: 4}}>Lead event: {greySwan.name}. Figures come from public reporting and are approximate. Confirm them before using them outside the company.</div>
+        </div>
+      )}
       <div className="scen-grid">
-        {data.map(h => (
-          <div key={h.id} className="scen-card analog">
-            <div className="head">
-              <span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>{h.period}</span>
-              <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}} title={h.probability_basis}>{h.probability}</span>
+        {cards.map(h => {
+          const c = h.company_actual;
+          if (h.status === "resilient") return (
+            <div key={h.id} className="scen-card analog" style={{opacity: 0.85}}>
+              <div className="head"><span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>{h.period}</span><span className="mono" style={{fontSize: 10, color: "var(--green-ink)"}}>Not materially affected</span></div>
+              <div className="scen-name">{h.name}</div>
+              <div className="scen-desc">Sales {pc(c.revenue_change_pct)}, gross margin {pts(c.gross_margin_change_pts)}, operating margin {pts(c.operating_margin_change_pts)} ({fy(c.baseline_fy)} to {fy(c.trough_fy)}).{h.vs_peers ? ` Revenue was ${h.vs_peers}.` : ""}</div>
             </div>
-            <div className="scen-name">{h.name}</div>
-            <div className="scen-desc">{h.parallel}</div>
-            {h.probability_basis && <div className="scen-prob-note">{h.probability_basis}</div>}
-
-            <div className="scen-metrics">
-              <ScenM l="Sales change" v={`${h.revenue_impact_pct}%`}/>
-              <ScenM l="Sales at risk" v={window.fmtMoneyM(h.revenue_at_risk_m)}/>
+          );
+          if (h.status === "no_history") return (
+            <div key={h.id} className="scen-card analog" style={{opacity: 0.8}}>
+              <div className="head"><span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>{h.period}</span><span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}}>No filings cover this</span></div>
+              <div className="scen-name">{h.name}</div>
+              <div className="scen-desc">{h.no_history_reason || "No annual filings in the data cover this period."} No company figure is shown. The industry-model estimate would be {h.revenue_impact_pct}% of sales, but it is not this company's history.</div>
             </div>
-
-            <div className="scen-section">
-              <div className="lbl">What happened to the economy then</div>
-              <div className="scen-pills">
-                {Object.entries(h.realized_deltas).map(([k, v]) => (
-                  <span key={k} className="scen-pill">{k.replace(/_/g, " ")} {v > 0 ? "+" : ""}{v}</span>
-                ))}
+          );
+          return (
+            <div key={h.id} className="scen-card analog">
+              <div className="head">
+                <span className="tag" style={{background: "var(--surface-2)", color: "var(--ink-2)"}}>{h.period}</span>
+                <span className="mono" style={{fontSize: 10, color: "var(--ink-3)"}} title={h.probability_basis}>{h.probability}</span>
               </div>
+              <div className="scen-name">{h.name}</div>
+              <div className="scen-desc">{h.parallel}</div>
+              {c ? (
+                <>
+                  <div className="scen-metrics">
+                    <ScenM l="Sales change" v={pc(c.revenue_change_pct)}/>
+                    <ScenM l="Gross margin" v={pts(c.gross_margin_change_pts)}/>
+                    <ScenM l="Operating margin" v={pts(c.operating_margin_change_pts)}/>
+                    <ScenM l="Worst quarter, year on year" v={pc(c.worst_quarter_yoy_pct)}/>
+                  </div>
+                  <div style={{fontSize: 11, color: "var(--ink-2)", marginTop: 6}}>
+                    Fiscal year ending {fy(c.baseline_fy)} compared with the year ending {fy(c.trough_fy)}, as filed.
+                    {h.peers && h.peers.n > 0 ? ` Median of ${h.peers.n} peers: sales ${pc(h.peers.median_revenue_change_pct)} (middle half ${pc(h.peers.p25)} to ${pc(h.peers.p75)}).` : " No peer figures."}
+                    {h.vs_peers ? ` This company was ${h.vs_peers}.` : ""}
+                  </div>
+                </>
+              ) : (
+                <div className="scen-metrics">
+                  <ScenM l="Sales change (model)" v={`${h.revenue_impact_pct}%`}/>
+                  <ScenM l="Sales at risk (model)" v={window.fmtMoneyM(h.revenue_at_risk_m)}/>
+                </div>
+              )}
+              {h.model_label && <div className="scen-prob-note">{h.model_label}</div>}
+              <div className="scen-section">
+                <div className="lbl">What happened to the economy then</div>
+                <div className="scen-pills">
+                  {Object.entries(h.realized_deltas).map(([k, v]) => (
+                    <span key={k} className="scen-pill">{k.replace(/_/g, " ")} {v > 0 ? "+" : ""}{v}</span>
+                  ))}
+                </div>
+              </div>
+              {h.probability_basis && <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 8}}>{h.probability_basis}</div>}
+              {!c && h.sensitivity_basis && <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 4}}>{h.sensitivity_basis}</div>}
             </div>
-
-            <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 8}}>{h.sensitivity_basis}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -453,6 +453,12 @@ window.MCP = (function () {
     return _get(`/history/grey-swan-probability/${encodeURIComponent(ticker)}`);
   }
 
+  /** What actually happened to the company (and named peers) in the 2008, 2020 and 2022 shocks, from its own SEC filings: { windows: [{id, company, peers, vs_peers}] }. */
+  async function fetchCrisisReplay(ticker, peers) {
+    const q = peers && peers.length ? `?peers=${encodeURIComponent(peers.join(","))}` : "";
+    return _get(`/edgar/crisis-replay/${encodeURIComponent(ticker)}${q}`);
+  }
+
   /** Altman Z'' / Beneish M recomputed from filings (oldest first): { history: [fiscal years], quarterly: [trailing-four-quarter points] }, each {period, z_score, m_score, m_defaulted}. */
   async function fetchScoreHistory(ticker) {
     return _get(`/edgar/score-history/${encodeURIComponent(ticker)}`);
@@ -1417,6 +1423,7 @@ window.MCP = (function () {
     fetchNotifications, markNotificationsRead, replayApi,
     fetchRiskHistory,
     fetchGreySwanHistory,
+    fetchCrisisReplay,
     fetchFraudDistressHistory,
     fetchScoreHistory,
     fetchScoreHistoryMulti,
