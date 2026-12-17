@@ -265,3 +265,27 @@ console.log("peer-evidence tests passed");
   assert.equal(none.financial_impact, null, "no revenue on file: no financial impact table");
   console.log("grey swan financial channel tests passed");
 }
+
+// ── Crisis replay: the company's own filed results replace the modelled figure ──
+{
+  const analogs = R.buildHistoricalAnalogs ? R.buildHistoricalAnalogs({ rev: 5e9 }, "T", "Generic") : null;
+  const base = [{ id: "gfc-2008", name: "GFC", revenue_impact_pct: -20 }, { id: "covid-2020", name: "COVID", revenue_impact_pct: -17 }, { id: "rate-2022", name: "Rates", revenue_impact_pct: -11 }];
+  const replay = { windows: [
+    { id: "gfc-2008", company: { status: "no_history", reason: "none" }, peers: { n: 0 } },
+    { id: "covid-2020", company: { status: "affected", revenue_change_pct: -18.4, gross_margin_change_pts: -2.3 }, peers: { n: 4, median_revenue_change_pct: -6 }, vs_peers: "12 points worse than the median peer" },
+    { id: "rate-2022", company: { status: "resilient", revenue_change_pct: 15.9 }, peers: { n: 4 } },
+  ] };
+  const m = R.mergeCrisisReplay(base, replay);
+  assert.deepEqual(m.map(x => x.id), ["covid-2020", "rate-2022", "gfc-2008"], "hit shocks first, then not affected, then no history");
+  assert.equal(m[0].revenue_impact_pct, -18.4, "the company's own figure replaces the model");
+  assert.equal(m[0].model_revenue_impact_pct, -17, "the model figure is kept for reference only");
+  assert.equal(m[0].source, "company");
+  assert.equal(m[2].status, "no_history");
+  assert.equal(m[2].revenue_impact_pct, -20, "no history: the model figure is kept but never presented as the company's own");
+  assert.deepEqual(R.mergeCrisisReplay(base, null).map(x => x.status), ["model", "model", "model"], "no replay data: labelled model estimates, original order");
+  const two = R.buildGreySwan(R.scoreTaxonomy([{ "TX-LIQ": [R.ev("x", "y", 1)] }]).risks, { rev: 5e9 }, "T", "Financial Services", null, { eventName: "Depositors or funders pull money out much faster than planned" });
+  assert.match(two.precedent.name, /Silicon Valley/);
+  assert.equal(R.gsPrecedentFor("Taiwan conflict cuts off our chip manufacturers").when, "2021");
+  assert.equal(R.gsPrecedentFor("Something with no precedent"), null);
+  console.log("crisis replay tests passed");
+}
