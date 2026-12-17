@@ -230,7 +230,7 @@ window.RISK_ENGINE = (function () {
       // Shown, not scored: backtest (2026-12-14) found high accruals went with LOWER restatement / late-filing risk.
       _gt(r.tata, [[0.0, 0.0]], 'Total accruals / assets (informational, not scored)'),
       _gt(r.dsri, [[1.20, 1.0], [1.05, 0.4]], 'Receivables-to-sales index (DSRI)', { trend: true, digits: 2 }),
-      r.mscoreVal != null ? _gt(r.mscoreVal, [[-1.78, 1.5], [-2.22, 0.7]], 'Beneish M-Score', { source: 'Beneish', digits: 2 }) : null,
+      r.mscoreVal != null ? _gt(r.mscoreVal, [[-1e9, 0.0]], 'Beneish M-Score (informational, not scored)', { source: 'Beneish', digits: 2 }) : null,
     ]),
     'TX-LIQ': r => _ok([
       _lt(r.cashRatio, [[0.05, 1.5], [0.10, 0.8]], 'Cash + securities / assets'),
@@ -433,8 +433,8 @@ window.RISK_ENGINE = (function () {
     }
     const ms = _median(get('m_score'));
     if (Number.isFinite(s.mscore) && ms != null) {
-      const d = s.mscore - ms;   // higher M-score = worse earnings quality
-      add('TX-FRQ', 'Beneish M-score', num, s.mscore, ms, get('m_score').length, d >= 1.0 ? 0.3 : d >= 0.5 ? 0.15 : d <= -0.5 ? -0.2 : 0.0);
+      const d = s.mscore - ms;
+      add('TX-FRQ', 'Beneish M-score', num, s.mscore, ms, get('m_score').length, 0.0 /* display-only: M-score not supported by the 2026-12-16 backtest */);
     }
     const zs = _median(get('z_score'));
     if (Number.isFinite(s.zscore) && zs != null) {

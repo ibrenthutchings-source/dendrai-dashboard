@@ -120,7 +120,8 @@ def _frq(r, m, z):
         _gt_tiers(r.get("dsri"), [(1.20, 1.0), (1.05, 0.4)], "Receivables-to-sales index (DSRI)", trend=True, fmt="{:.2f}"),
     ]
     if m and _num(m.get("m_score")) is not None:
-        out.append(_gt_tiers(m["m_score"], [(-1.78, 1.5), (-2.22, 0.7)], "Beneish M-Score", source="Beneish", fmt="{:.2f}"))
+        # Shown, not scored: partial-M backtest (2026-12-16) AUC 0.42-0.45, no better than chance.
+        out.append(_gt_tiers(m["m_score"], [(-1e9, 0.0)], "Beneish M-Score (informational, not scored)", source="Beneish", fmt="{:.2f}"))
     # Impairment exposure: a large acquired-asset base is a write-down waiting
     # to happen, and a realised goodwill charge is a recent change in its own right.
     out.append(_gt_tiers(r.get("goodwill_intang_share"), [(0.50, 0.8), (0.35, 0.4)],

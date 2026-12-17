@@ -19,7 +19,7 @@ const ratios = {
 const { risks, notAssessed } = R.buildRisks(ratios);
 const got = Object.fromEntries(risks.map(r => [r.id, [r.score, r.base, r.velocity, r.rag]]));
 const want = {
-  "TX-FRQ": [14.0, 10.0, 3, "A"], "TX-LIQ": [25.0, 25.0, 0, "R"], "TX-PRF": [13.6, 8.8, 3, "A"],
+  "TX-FRQ": [8.0, 4.0, 3, "G"], "TX-LIQ": [25.0, 25.0, 0, "R"], "TX-PRF": [13.6, 8.8, 3, "A"],
   "TX-REV": [11.2, 4.0, 3, "A"], "TX-CAP": [10.4, 7.2, 2, "A"],
 };
 assert.deepEqual(got, want, "JS scorer must match the Python scorer");
@@ -118,7 +118,7 @@ console.log("risk-taxonomy tests passed");
   const pts = (id) => strong.evidence[id][0].points;
   assert.equal(pts("TX-PRF"), -0.2);      // gross margin well above the peer median
   assert.equal(pts("TX-REV"), -0.2);      // growth well above the peer median
-  assert.equal(pts("TX-FRQ"), 0.3);       // M-score >= 1.0 worse than peers
+  assert.equal(pts("TX-FRQ"), 0);         // M-score is display-only (not scored) since 2026-12-16
   assert.equal(pts("TX-LIQ"), -0.2);      // Z'' far above peers
   assert(strong.evidence["TX-PRF"][0].label.includes("SIC peers median"));
 
