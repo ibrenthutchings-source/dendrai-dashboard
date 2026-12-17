@@ -227,7 +227,8 @@ window.RISK_ENGINE = (function () {
   // camelCase ratios object computeRatios() / the MCP mapper produce.
   const RATIO_RULES = {
     'TX-FRQ': r => _ok([
-      _gt(r.tata, [[0.10, 2.0], [0.05, 1.2], [0.02, 0.5]], 'Total accruals / assets'),
+      // Shown, not scored: backtest (2026-12-14) found high accruals went with LOWER restatement / late-filing risk.
+      _gt(r.tata, [[0.0, 0.0]], 'Total accruals / assets (informational, not scored)'),
       _gt(r.dsri, [[1.20, 1.0], [1.05, 0.4]], 'Receivables-to-sales index (DSRI)', { trend: true, digits: 2 }),
       r.mscoreVal != null ? _gt(r.mscoreVal, [[-1.78, 1.5], [-2.22, 0.7]], 'Beneish M-Score', { source: 'Beneish', digits: 2 }) : null,
     ]),

@@ -19,11 +19,11 @@ const ratios = {
 const { risks, notAssessed } = R.buildRisks(ratios);
 const got = Object.fromEntries(risks.map(r => [r.id, [r.score, r.base, r.velocity, r.rag]]));
 const want = {
-  "TX-FRQ": [18.8, 14.8, 3, "R"], "TX-LIQ": [25.0, 25.0, 0, "R"], "TX-PRF": [13.6, 8.8, 3, "A"],
+  "TX-FRQ": [14.0, 10.0, 3, "A"], "TX-LIQ": [25.0, 25.0, 0, "R"], "TX-PRF": [13.6, 8.8, 3, "A"],
   "TX-REV": [11.2, 4.0, 3, "A"], "TX-CAP": [10.4, 7.2, 2, "A"],
 };
 assert.deepEqual(got, want, "JS scorer must match the Python scorer");
-assert.equal(notAssessed.length, 9);
+assert.equal(notAssessed.length, R.CATALOG.length - risks.length);
 
 // ── no evidence -> Not assessed, never a default score ─────────────────────
 const empty = R.buildRisks({});

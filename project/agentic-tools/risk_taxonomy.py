@@ -114,7 +114,9 @@ def _compact(items):
 
 def _frq(r, m, z):
     out = [
-        _gt_tiers(r.get("tata"), [(0.10, 2.0), (0.05, 1.2), (0.02, 0.5)], "Total accruals / assets"),
+        # Shown, not scored: the 2026-12-14 backtest found high accruals went with LOWER
+        # next-year restatement / late-filing risk (AUC 0.37-0.38), so no points are added.
+        _gt_tiers(r.get("tata"), [(0.0, 0.0)], "Total accruals / assets (informational, not scored)"),
         _gt_tiers(r.get("dsri"), [(1.20, 1.0), (1.05, 0.4)], "Receivables-to-sales index (DSRI)", trend=True, fmt="{:.2f}"),
     ]
     if m and _num(m.get("m_score")) is not None:
