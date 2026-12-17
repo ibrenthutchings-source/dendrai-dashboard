@@ -19,7 +19,7 @@ const STAGES = [
   { id: "s6", name: "Loop Calibration + Re-feed",          desc: "Updated register · velocity recalibration · lessons" },
 ];
 
-const APPETITE_THRESHOLDS = { GREEN: 5.0, AMBER: 7.5, RED: 9.5 };
+const APPETITE_THRESHOLDS = { GREEN: 12.0, AMBER: 18.0, RED: 23.0 };
 
 // Gates as addressable nodes alongside STAGES — afterStage says where each
 // one sits in sequence, hitlKey says which cfg.hitl flag can skip it.
@@ -215,7 +215,7 @@ function Pipeline({ hubFocus, onFocusStage, onFocusGate, onGoHub,
                     peerCompareLoading = false, peerCompareError = null,
                     onAddPeerCompare = null, onRemovePeerCompare = null, onClearPeerCompare = null,
                     ratios = {}, events = [], intake = null, loopProgress = null }) {
-  const threshold = APPETITE_THRESHOLDS[appetiteLevel] ?? 7.5;
+  const threshold = APPETITE_THRESHOLDS[appetiteLevel] ?? 18.0;
   const s1Extra = {
     rssRunProgress,
     intake, loopProgress, liveRssSignals,
@@ -2020,8 +2020,8 @@ function S2Body({ output, liveRssSignals = [], rssLastUpdated = null, rssRefresh
   const [expandedSigs, setExpandedSigs] = React.useState(new Set());
   const risks = output?.risks || [];
   const appetite = output?.riskAppetite;
-  const APPETITE_THRESHOLDS = { GREEN: 5.0, AMBER: 7.5, RED: 9.5 };
-  const overallThreshold = appetiteThreshold ?? APPETITE_THRESHOLDS[appetiteLevel] ?? 7.5;
+  const APPETITE_THRESHOLDS = { GREEN: 12.0, AMBER: 18.0, RED: 23.0 };
+  const overallThreshold = appetiteThreshold ?? APPETITE_THRESHOLDS[appetiteLevel] ?? 18.0;
   const counts = risks.reduce((acc, r) => { acc[r.rag] = (acc[r.rag] || 0) + 1; return acc; }, {});
 
   // Group live RSS signals by source for the status bar

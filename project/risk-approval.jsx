@@ -14,7 +14,8 @@ function deltaLabel(orig, next, key, fmt = (v) => v) {
 }
 
 const RAR_CE_ADJ = { STRONG: -0.7, ADEQUATE: -0.3, WEAK: 0.1, NONE: 0.4 };
-const RAR_APPETITE_THRESHOLDS = { GREEN: 5.0, AMBER: 7.5, RED: 9.5 };
+// Risk scores run 0-25 (Red >= 15, Amber >= 9). Keep in step with APPETITE_THRESHOLDS in app.jsx, which decides the real appetite result.
+const RAR_APPETITE_THRESHOLDS = { GREEN: 12.0, AMBER: 18.0, RED: 23.0 };
 
 // Status values per risk approval:
 //   'pending'          — awaiting preparer disposition
@@ -144,7 +145,7 @@ function RiskRow({ risk, approval, appetiteLevel = "AMBER", perRiskLevel = "AMBE
 
   const wasAdjusted = ["submitted", "manager_approved", "rejected"].includes(status);
   const controls = MOCK.riskFlow?.[risk.id]?.controls || [];
-  const threshold = RAR_APPETITE_THRESHOLDS[perRiskLevel] ?? 7.5;
+  const threshold = RAR_APPETITE_THRESHOLDS[perRiskLevel] ?? 18.0;
   const breachesAppetite = effScore >= threshold;
 
   return (

@@ -2359,7 +2359,7 @@ function App() {
       adjustedRisks = adjustedRisks.map(r => MCP.withRunHistory(r, _h?.risks?.[r.id]));
     } catch { riskHistRef.current = null; adjustedRisks = adjustedRisks.map(r => MCP.withRunHistory(r, null)); }
     const notAssessed = _sc.notAssessed;
-    const threshold = APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5;
+    const threshold = APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0;
     const breachingIds = adjustedRisks.filter(r => r.score >= threshold).map(r => r.id);
     const riskAppetiteResult = {
       threshold,
@@ -2772,7 +2772,7 @@ function App() {
     const rssHighVelCount = sigsList.filter(s => s.src === "Industry RSS" && (s.velocity || 0) >= 3).length;
     const rssLinkedCount = sigsList.filter(s => s.src === "Industry RSS" && (s.affectedRisks?.length || 0) > 0).length;
     const riskAppetiteResult = output.s2?.riskAppetite || (() => {
-      const level = cfg.appetiteLevel || "AMBER"; const t = APPETITE_THRESHOLDS[level] ?? 7.5;
+      const level = cfg.appetiteLevel || "AMBER"; const t = APPETITE_THRESHOLDS[level] ?? 18.0;
       const b = risksCur.filter(r => r.score >= t).map(r => r.id);
       return { threshold: t, level, breaching: b, status: b.length > 0 ? "BREACHED" : "WITHIN APPETITE" };
     })();
@@ -3166,7 +3166,7 @@ function App() {
                 loopProgress={loopProgress}
                 rssFeeds={RSS_ENGINE.FEEDS.filter(f => rssEnabledFeeds.includes(f.id))}
                 appetiteLevel={cfg.appetiteLevel || "AMBER"}
-                appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5}
+                appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0}
                 perRiskAppetite={perRiskAppetite}
                 setPerRiskAppetite={setPerRiskAppetite}
                 allSignals={output.s1?.signals || []}
@@ -3255,7 +3255,7 @@ function App() {
               liveMode={liveMode}
               rssSignals={rssSignals}
               fredData={profile.forecasts?.fred}
-              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5} />
+              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0} />
           </div>
           )}
 
@@ -3486,7 +3486,7 @@ function App() {
               events={events}
               maps={railMaps}
               risks={railRisks}
-              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5}
+              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0}
               initialProcess={pacInitialProcess} />
           </div>
           </ScreenAccessGate>
@@ -3599,7 +3599,7 @@ function App() {
               riskAppetite={output.s2?.riskAppetite || null}
               routing={output.s2?.routing || null}
               notAssessed={output.s2?.notAssessed || []}
-              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5}
+              appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0}
               rssSignals={rssSignals}
               events={events}
               ratios={hasRun ? (profile.ratios || {}) : {}}
@@ -3637,7 +3637,7 @@ function App() {
             periodEnd={cfg.periodEnd}
             objectives={output.s3?.objectives || []}
             gate2Reductions={gate2Reductions}
-            appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 7.5}
+            appetiteThreshold={APPETITE_THRESHOLDS[cfg.appetiteLevel] ?? 18.0}
             liveMode={liveMode}
             livefacts={livefacts}
             fredSeries={fredLive}

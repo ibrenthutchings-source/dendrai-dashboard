@@ -559,7 +559,7 @@ function CoverageStat({ label, value, sub, color }) {
 }
 
 // ── PolicyAsCodeScreen ────────────────────────────────────────────────────
-function PolicyAsCodeScreen({ events, maps, risks, appetiteThreshold = 7.5, initialProcess }) {
+function PolicyAsCodeScreen({ events, maps, risks, appetiteThreshold = 18.0, initialProcess }) {
   const [activeProcess, setActiveProcess] = useState(initialProcess || "itgc");
   const [mainTab,       setMainTab]       = useState("editor");
 
