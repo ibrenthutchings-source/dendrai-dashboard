@@ -615,6 +615,8 @@ The script, in order: creates the database, applies the full schema, generates t
 
 Verify: open `https://companyx.<TENANT_ROOT_DOMAIN>`, sign in with the seeded admin, and change the password.
 
+Provisioning several tenants, recovering from a failed run (a re-run fails on a duplicate slug once the tenant is registered), the manual two-tenant isolation check and removal are in [docs/tenant-provisioning-runbook.md](docs/tenant-provisioning-runbook.md).
+
 ### Managing tenants
 
 `tenant_admin.py` covers day-2 operations (needs the same control-plane env vars):
