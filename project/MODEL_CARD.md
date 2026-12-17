@@ -12,6 +12,7 @@ This document inventories every algorithmic and AI-driven component in the platf
 - [Deterministic & Statistical Models](#deterministic--statistical-models)
 - [Adjudication Ensemble (MCP Governance)](#adjudication-ensemble-mcp-governance)
 - [Ongoing Monitoring — Current State](#ongoing-monitoring--current-state)
+- [Backtest of the Financial Risk Scores](#backtest-of-the-financial-risk-scores)
 - [Known Limitations & Bias Findings](#known-limitations--bias-findings)
 - [Recommended Next Steps](#recommended-next-steps)
 - [Versioning](#versioning)
@@ -92,12 +93,34 @@ What's actually running today, so the gaps below are explicit rather than assume
 
 ---
 
+## Backtest of the financial risk scores
+
+Run with `agentic-tools/backtest_scores.py` (reproducible, no network, cached EDGAR panel). Outcome: whether the company filed a restatement (8-K 4.02), auditor change (8-K 4.01) or late annual report (NT 10-K) in the 12 months after its 10-K. Fit on years up to 2022, test on later years (1,773 company-years, 632 companies). 90% intervals come from a bootstrap that resamples companies. Last run 2026-12-16.
+
+| Event (test events) | Fitted model AUC | Altman Z'' | Size alone | Accruals | Partial M-score |
+|---|---|---|---|---|---|
+| Restatement (26) | 0.784 [0.685, 0.854] | 0.747 | 0.747 | 0.373 | 0.436 |
+| Auditor change (155) | 0.750 [0.714, 0.785] | 0.625 | 0.736 | 0.456 | 0.446 |
+| Late filing (61) | 0.894 [0.858, 0.925] | 0.705 | 0.848 | 0.384 | 0.422 |
+
+(AUC 0.5 = no skill; Accruals and Partial M-score are scored "higher = riskier", as the product does.)
+
+**What this supports:** the fitted financial-ratio model ranks risk (top-quintile lift 2.7x / 2.6x / 4.3x) and beats the naive "had a prior event" rule.
+
+**What it contradicts:** high accruals went with *lower* risk (AUC 0.37-0.46), and the partial M-score, driven by the same term, is no better than chance. **Action taken 2026-12-16:** the accruals rule in Financial Reporting Quality was changed to display-only (0 points) in `risk_taxonomy.py` and `risk-engine.js`. The sign was not reversed: this is a one-variable result confounded by company size and losses. Sales growth carries no signal (AUC 0.50-0.57).
+
+**Limits:** survivorship bias (current Nasdaq/NYSE listings only, so discrimination is probably overstated); labels are filing proxies and miss enforcement actions and "little r" revisions; only 26 restatement test events; calibration slope 1.2-1.45, so treat output as a ranking; much of the signal is company size, so do not describe it as having "detected accounting risk"; Z'' is also a model input, so it is not an independent test of itself.
+
+**Not backtested:** the composite category scores, the 25-point RAG thresholds, quarterly projections, the allegation layer, the full M-score, and anything using 8-K text, FRED or RSS. Until a point-in-time replay of those sources exists, the supportable claim is "the financial-ratio layer discriminates", not "Intelligenza's risk scores are validated".
+
+---
+
 ## Known Limitations & Bias Findings
 
 Concrete findings from direct inspection, not hypothetical concerns:
 
 1. **Automotive OEM template asymmetry.** The Automotive OEM industry template's EV-transition risk is seeded with `ceBase: 'WEAK'` — the *only* risk item across all six industry templates assumed to have weak controls by default (every other template item defaults to `'ADEQUATE'`). Because `CE_mult` also drives the velocity-dampened quarterly projection, this asymmetry compounds forward through every forecast for automotive companies, regardless of their actual control environment. This is a real, structural scoring difference by industry that has not been reviewed for whether it's still justified.
-2. **Simplified M-score applied uniformly.** The Beneish M-score uses only 5 of the standard 8 variables (missing ones held at neutral defaults) and the same coefficients across every industry — a modeling simplification, not an industry-conditioned model, which may under- or over-state manipulation risk differently by sector.
+2. **Simplified M-score applied uniformly, and not supported by the backtest (2026-12-16).** The Beneish M-score uses only 5 of the standard 8 variables (missing ones held at neutral defaults) with the same coefficients across every industry. A partial test of it (the SGI and TATA terms, which are the only M inputs in the cached backtest panel) scored AUC 0.436 / 0.446 / 0.422 for restatement / auditor change / late filing, at or below the 0.5 no-skill line (see [Backtest](#backtest-of-the-financial-risk-scores)). DSRI, GMI, AQI, DEPI and SGAI could not be tested, so the full M-score is untested, but the term that dominates it (TATA, coefficient 4.679) points the wrong way in this sample. The M-score still adds 0.7-1.5 likelihood points to Financial Reporting Quality; that uplift is **not evidenced** and is awaiting a decision (see Recommended Next Steps).
 3. **Two previously fully-automated, ungated narrative outputs — now under mandatory review (closed 2026-08-11).** `persona-brief` and `audit-report` used to reach the user with no built-in check, only a 20% after-the-fact sample. Every generation of either kind now enters the AI Narrative Review queue in Approval Inbox and is visibly marked "Pending Review" wherever it's shown until a human clears it. The residual gap: the requester themselves can still read or forward their own unreviewed draft before that happens — see [Ongoing Monitoring](#ongoing-monitoring--current-state) for why that wasn't closed too.
 4. **Fairness dimension added to acceptance stats, not yet acted on.** `GET /approvals/ai-acceptance-stats` now breaks down by risk category and industry (added 2026-07-23), and `drift_tool.compute_ai_acceptance_drift` flags when the accept/override rate shifts. Neither has real review volume behind it yet in production — this is instrumentation, not a finding; the Automotive OEM asymmetry above (#1) is still the only *confirmed* bias finding.
 5. **Doc drift (now fixed):** `README.md` claimed the default model was `claude-opus-4-8` in three places; the code has used `claude-sonnet-4-6` — corrected as part of writing this card. A stale model card is worse than none; this is why the version note below exists.
@@ -118,7 +141,8 @@ Concrete findings from direct inspection, not hypothetical concerns:
 
 **Still open — process, not code, so nothing here can be "implemented" away:**
 
-1. **Periodic (quarterly) manual review of industry-template asymmetries** — starting with the Automotive OEM `ceBase` finding — and of forecasting-ensemble weight drift over time. Needs an owner and a calendar reminder, not a feature; a code-based reminder system would be process theater for a check that requires human judgment on whether an asymmetry is still justified.
+1. **Decide the M-score uplift.** Either zero it in `risk_taxonomy.py` / `risk-engine.js` (as was done for accruals) or fetch receivables, COGS, PP&E, SG&A and depreciation for the backtest panel and test the full 8-variable M-score before keeping it.
+2. **Periodic (quarterly) manual review of industry-template asymmetries** — starting with the Automotive OEM `ceBase` finding — and of forecasting-ensemble weight drift over time. Needs an owner and a calendar reminder, not a feature; a code-based reminder system would be process theater for a check that requires human judgment on whether an asymmetry is still justified.
 2. **Document the LLM-escalate-only design explicitly as intentional** (already true — this card does it), and periodically audit whether it's over-triggering for particular tool/session patterns using the `human_verdict`-vs-`ai_final_verdict` reconciliation data that already exists.
 3. **Act on the new fairness signals once there's real volume behind them** — the acceptance-stats breakdown and the AI-acceptance drift check are instrumentation; nobody has looked at their output in production yet. The first real review of these numbers is the actual next step, not more code.
 4. **Watch reviewer bandwidth now that the queue is 100% of generations, not a 20% sample** — if AI Narrative Review backs up in practice, that's a real signal to revisit sampling (or add a second reviewer role), not something to pre-solve without evidence of load.
