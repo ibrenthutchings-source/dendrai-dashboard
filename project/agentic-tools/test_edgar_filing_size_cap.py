@@ -26,8 +26,8 @@ def test_get_text_capped_stops_at_max_bytes(monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *a): return False
         def iter_content(self, chunk_size=65536):
-            # 20 MB in 1 MB chunks — far past the cap
-            for _ in range(20):
+            # 30 MB in 1 MB chunks — far past the cap
+            for _ in range(30):
                 yield b"a" * 1_000_000
 
     monkeypatch.setattr(edgar_tool, "_sleep", lambda: None)
@@ -35,8 +35,25 @@ def test_get_text_capped_stops_at_max_bytes(monkeypatch):
 
     text = edgar_tool._get_text_capped("https://example.com/big.htm")
     assert text is not None
-    # stopped near the cap, not after downloading all 20 MB
-    assert edgar_tool._MAX_FILING_BYTES <= len(text) < edgar_tool._MAX_FILING_BYTES + 1_000_000
+    # stopped near the download cap, not after downloading all 30 MB
+    assert edgar_tool._MAX_DOWNLOAD_BYTES <= len(text) < edgar_tool._MAX_DOWNLOAD_BYTES + 1_000_000
+
+
+def test_strip_html_removes_hidden_xbrl_header_before_the_parse_cap():
+    # A multi-MB hidden inline-XBRL block must not push the real body past the parse cap.
+    hidden = "<ix:header>" + ("f" * (edgar_tool._MAX_FILING_BYTES + 100_000)) + "</ix:header>"
+    out = edgar_tool._strip_html("<html><body>" + hidden + "<p>Item 9A. Controls and Procedures</p></body></html>")
+    assert "Item 9A. Controls and Procedures" in out
+
+
+def test_strip_html_joins_split_words_and_keeps_heading_tables():
+    html_in = ("<p>Item 1A. R<span>isk</span> Factors</p>"
+               "<table><tr><td>Item 9A.</td><td>Controls and Procedures</td></tr></table>"
+               "<table><tr><td>Revenue</td><td>1,000</td></tr></table>")
+    out = edgar_tool._strip_html(html_in)
+    assert "Item 1A. Risk Factors" in out
+    assert "Item 9A.Controls and Procedures" in out or "Item 9A. Controls and Procedures" in out
+    assert "1,000" not in out
 
 
 def test_get_text_capped_returns_none_on_error(monkeypatch):

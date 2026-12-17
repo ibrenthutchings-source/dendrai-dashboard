@@ -26,7 +26,7 @@ import warnings
 import requests
 
 try:
-    from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+    from bs4 import BeautifulSoup, NavigableString, XMLParsedAsHTMLWarning
     warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
     _BS4 = True
 except ImportError:
@@ -178,9 +178,12 @@ def _get_safe(url: str, **kw) -> Optional[requests.Response]:
 # _extract_section() call already caps its own output at 40-50K chars, so
 # reading only the first few MB costs nothing downstream.
 _MAX_FILING_BYTES = 5_000_000
+# Download limit: larger than the parse limit because inline-XBRL filings open with a multi-MB hidden fact
+# block that _strip_html removes before the parse limit applies (otherwise the body, and Item 9A, were cut off).
+_MAX_DOWNLOAD_BYTES = 14_000_000
 
 
-def _get_text_capped(url: str, max_bytes: int = _MAX_FILING_BYTES) -> Optional[str]:
+def _get_text_capped(url: str, max_bytes: int = _MAX_DOWNLOAD_BYTES) -> Optional[str]:
     """GET a potentially very large document, decoding at most ``max_bytes`` of
     it. Returns decoded text, or None on any failure (same contract as
     ``_get_safe``)."""
@@ -216,19 +219,35 @@ def _strip_html(raw: str) -> str:
     """
     # Defensive cap: callers should already bound the download (_get_text_capped),
     # but never hand an unbounded string to the parser — that is the OOM path.
+    # Inline-XBRL filings carry a huge hidden <ix:header> block of facts; it is not readable text.
+    raw = re.sub(r"<ix:header>.*?</ix:header>", " ", raw, flags=re.I | re.S)
+    # Defensive cap on what is parsed (the OOM path): applied after the hidden block is gone.
     if len(raw) > _MAX_FILING_BYTES:
         raw = raw[:_MAX_FILING_BYTES]
 
     if _BS4:
         soup = BeautifulSoup(raw, "lxml")
-        for tag in soup(["script", "style", "table"]):
+        for tag in soup(["script", "style"]):
             tag.decompose()
+        # Data tables are dropped, but a short table that is really a heading ("Item 9A. Controls and
+        # Procedures" laid out in a table cell, as several filers do) is kept as a line of text, or the
+        # section it opens cannot be found.
+        for tag in soup.find_all("table"):
+            txt = re.sub(r"\s+", " ", tag.get_text(" ", strip=True))
+            if len(txt) <= 220 and re.match(r"(?i)^\W*(?:part\s+[ivx]+\b|item\s*\d)", txt):
+                tag.replace_with(NavigableString("\n\n" + txt + "\n\n"))
+            else:
+                tag.decompose()
         for tag in soup.find_all(["p", "div", "tr", "li", "br",
                                    "h1", "h2", "h3", "h4", "h5", "h6"]):
             tag.append("\n\n")
-        text = soup.get_text(separator=" ")
+        # Join text nodes with NO separator: block tags above already give paragraph breaks, and a
+        # filer that splits a word across inline tags (small-caps headings: "R" + "isk Factors")
+        # otherwise came out as "R isk Factors", so no section heading could be matched.
+        text = soup.get_text(separator="")
     else:
-        text = re.sub(r"<[^>]+>", " ", raw)
+        text = re.sub(r"<(?:p|div|tr|li|br|h[1-6])\b[^>]*>", "\n\n", raw, flags=re.I)
+        text = re.sub(r"<[^>]+>", "", text)
         text = html.unescape(text)
 
     text = re.sub(r"[ \t]+", " ", text)

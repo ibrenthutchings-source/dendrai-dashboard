@@ -44,18 +44,41 @@ def _norm(t: str) -> str:
     return re.sub(r"\s+", " ", (t or "").replace("’", "'").replace("“", '"').replace("”", '"'))
 
 
+_9A_STOP = re.compile(r"item\s*9b[\.\s:—\-–]|item\s*9c[\.\s:—\-–]|item\s*10[\.\s:—\-–]*directors|"
+                      r"^[ \t]*other\s+information\s*$|^[ \t]*part\s+iii\b", re.I | re.M)
+# Item 9A heading, tolerant of the ways filers write it: "Item 9A. Controls and Procedures", "ITEM 9A(T)",
+# "Item 9A - Controls & Procedures", a stray space inside a word ("Control s"), or the title on the next line.
+_9A_HEAD = re.compile(r"item\s*9a(?:\(t\))?[\.\s:—\-–]*(?:management'?s\s+)?control\s*s?\s*(?:and|&)\s*procedures", re.I)
+# Heading with no title at all (some layouts put only "Item 9A." in the heading cell).
+_9A_BARE = re.compile(r"^[ \t]*item\s*9a\b(?!\s*(?:of|in|under|below|above)\b)[^\n]{0,80}$", re.I | re.M)
+_9A_CONTENT = re.compile(r"evaluation of (?:the effectiveness of )?(?:our )?disclosure controls|"
+                         r"(?:our|the company'?s) disclosure controls and procedures (?:were|are) (?:not )?effective|"
+                         r"management'?s (?:annual )?report on internal control over financial reporting", re.I)
+
+
 def extract_item_9a(text: str) -> str:
-    """Longest 'Item 9A. Controls and Procedures' candidate up to Item 9B (the
-    first match is normally the table of contents)."""
+    """The Item 9A section. Every heading candidate is tried (the first match is normally the table of
+    contents) and the longest section wins. When no heading survives text extraction, fall back to the
+    section's own content so a filing is never reported as "no Item 9A" just because of its layout."""
     if not text:
         return ""
-    starts = [m.start() for m in re.finditer(r"item\s*9a(?:\(t\))?[\.\s:—\-–]*controls\s+and\s+procedures", text, flags=re.I)]
-    stop = re.compile(r"item\s*9b[\.\s:—\-–]|item\s*9c[\.\s:—\-–]|item\s*10[\.\s:—\-–]*directors", re.I)
+    starts = [m.start() for m in _9A_HEAD.finditer(text)] + [m.start() for m in _9A_BARE.finditer(text)]
     best = ""
     for st in starts:
-        m = stop.search(text, st + 200)
+        m = _9A_STOP.search(text, st + 200)
         sec = text[st: m.start() if m else min(len(text), st + 60_000)]
         if len(sec) > len(best):
+            best = sec
+    if len(best) >= 400:
+        return best[:80_000]
+    # No usable heading: start at the earliest controls-conclusion language in the back half of the filing.
+    half = len(text) // 3
+    cm = _9A_CONTENT.search(text, half)
+    if cm:
+        st = max(0, cm.start() - 200)
+        m = _9A_STOP.search(text, cm.end() + 200)
+        sec = text[st: m.start() if m else min(len(text), st + 30_000)]
+        if len(sec) > len(best) and len(sec) >= 400:
             best = sec
     return best[:80_000]
 
