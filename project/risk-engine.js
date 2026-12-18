@@ -1041,8 +1041,11 @@ window.RISK_ENGINE = (function () {
   // its damage in days, a recession or a rate regime builds over months. Each event carries
   //   p30 / p60 - share of its 90-day loss already in at day 30 / day 60 (used only while still rising)
   //   plat      - the day the loss stops growing (90 = still rising when the 90 days end)
-  //   src       - 'backtest' where grey_swan_speed_backtest.py measured the timing from dated SEC events, otherwise
-  //               'judgement'. Backtest timing is the share price's running loss, a proxy for the company's own loss.
+  //   src       - 'judgement' for every event. grey_swan_speed_backtest.py tested these timings against about 1,500
+  //               dated 8-K events (restatement, auditor change, impairment, debt acceleration, cyber, bankruptcy) and
+  //               could not confirm or reject any of them: after removing ordinary price noise no event type showed a
+  //               statistically reliable 90-day loss. See MODEL_CARD.md. Only restatements and debt acceleration show
+  //               even a hint of timing (see the card), so no profile has been changed to a measured one.
   const GS_SPEED = [
     ['Taiwan conflict',        0.25, 0.75, 90, 'judgement'],
     ['Sweeping US',            0.50, 0.90, 75, 'judgement'],

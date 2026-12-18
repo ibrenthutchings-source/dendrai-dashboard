@@ -1,0 +1,1994 @@
+{
+ "as_of": "2026-12-17",
+ "horizon_days": 90,
+ "depth_min": -0.05,
+ "skipped_no_price": 233,
+ "types": {
+  "auditor_change": {
+   "all": {
+    "events": 636,
+    "lost_5pct_or_more": 512,
+    "hit_rate": 0.805,
+    "peak_day": {
+     "median": 69.0,
+     "q1": 41.0,
+     "q3": 84.0
+    },
+    "t80": {
+     "median": 49.0,
+     "q1": 24.0,
+     "q3": 70.0
+    },
+    "by30": {
+     "median": 0.256,
+     "q1": 0.0,
+     "q3": 0.56
+    },
+    "by60": {
+     "median": 0.462,
+     "q1": 0.0,
+     "q3": 0.706
+    },
+    "end_share": {
+     "median": 0.615,
+     "q1": 0.049,
+     "q3": 0.907
+    },
+    "depth": {
+     "median": -0.228,
+     "q1": -0.362,
+     "q3": -0.124
+    }
+   },
+   "placebo": {
+    "events": 563,
+    "lost_5pct_or_more": 450,
+    "hit_rate": 0.799,
+    "peak_day": {
+     "median": 66.0,
+     "q1": 38.25,
+     "q3": 85.0
+    },
+    "t80": {
+     "median": 47.5,
+     "q1": 26.0,
+     "q3": 68.75
+    },
+    "by30": {
+     "median": 0.277,
+     "q1": 0.0,
+     "q3": 0.576
+    },
+    "by60": {
+     "median": 0.461,
+     "q1": 0.0,
+     "q3": 0.728
+    },
+    "end_share": {
+     "median": 0.623,
+     "q1": 0.0,
+     "q3": 0.904
+    },
+    "depth": {
+     "median": -0.193,
+     "q1": -0.362,
+     "q3": -0.114
+    }
+   },
+   "excess": {
+    "pairs": 563,
+    "excess_day90": 0.0175,
+    "se_day90": 0.0235,
+    "t_stat": 0.75,
+    "event_mean_day90": -0.0128,
+    "placebo_mean_day90": -0.0304,
+    "excess_by_day": {
+     "1": 0.0009,
+     "5": 0.0087,
+     "10": 0.0135,
+     "20": 0.0074,
+     "30": 0.014,
+     "45": 0.0238,
+     "60": 0.0104,
+     "75": 0.0132,
+     "90": 0.0175
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": {
+    "pairs": 222,
+    "excess_day90": 0.0161,
+    "se_day90": 0.0316,
+    "t_stat": 0.51,
+    "event_mean_day90": 0.0049,
+    "placebo_mean_day90": -0.0112,
+    "excess_by_day": {
+     "1": -0.0059,
+     "5": -0.0107,
+     "10": 0.0103,
+     "20": 0.0088,
+     "30": 0.0071,
+     "45": 0.005,
+     "60": 0.0054,
+     "75": 0.0135,
+     "90": 0.0161
+    },
+    "is_loss": false
+   },
+   "excess_from_2018": {
+    "pairs": 341,
+    "excess_day90": 0.0185,
+    "se_day90": 0.0329,
+    "t_stat": 0.56,
+    "event_mean_day90": -0.0243,
+    "placebo_mean_day90": -0.0428,
+    "excess_by_day": {
+     "1": 0.0053,
+     "5": 0.0213,
+     "10": 0.0156,
+     "20": 0.0064,
+     "30": 0.0185,
+     "45": 0.0361,
+     "60": 0.0137,
+     "75": 0.0131,
+     "90": 0.0185
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 271,
+    "lost_5pct_or_more": 204,
+    "hit_rate": 0.753,
+    "peak_day": {
+     "median": 71.0,
+     "q1": 40.75,
+     "q3": 85.0
+    },
+    "t80": {
+     "median": 48.5,
+     "q1": 24.0,
+     "q3": 70.0
+    },
+    "by30": {
+     "median": 0.214,
+     "q1": 0.0,
+     "q3": 0.58
+    },
+    "by60": {
+     "median": 0.387,
+     "q1": 0.0,
+     "q3": 0.663
+    },
+    "end_share": {
+     "median": 0.584,
+     "q1": 0.003,
+     "q3": 0.865
+    },
+    "depth": {
+     "median": -0.198,
+     "q1": -0.342,
+     "q3": -0.105
+    }
+   },
+   "from_2018": {
+    "events": 365,
+    "lost_5pct_or_more": 308,
+    "hit_rate": 0.844,
+    "peak_day": {
+     "median": 68.5,
+     "q1": 41.75,
+     "q3": 84.0
+    },
+    "t80": {
+     "median": 49.0,
+     "q1": 24.0,
+     "q3": 70.0
+    },
+    "by30": {
+     "median": 0.3,
+     "q1": 0.0,
+     "q3": 0.554
+    },
+    "by60": {
+     "median": 0.517,
+     "q1": 0.0,
+     "q3": 0.741
+    },
+    "end_share": {
+     "median": 0.665,
+     "q1": 0.057,
+     "q3": 0.927
+    },
+    "depth": {
+     "median": -0.251,
+     "q1": -0.383,
+     "q3": -0.144
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.23617880667307956,
+     "lost": true,
+     "peak_day": 69,
+     "t80": 69,
+     "by30": 0.14871936202258368,
+     "by60": 0.0,
+     "end_share": 0.1307763374286207,
+     "ticker": "ABCL",
+     "date": "2025-11-28",
+     "what": "8-K item 4.01"
+    },
+    {
+     "depth": -0.08735487041096623,
+     "lost": true,
+     "peak_day": 35,
+     "t80": 7,
+     "by30": 0.7834341360580828,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "ABEO",
+     "date": "2023-10-18",
+     "what": "8-K item 4.01"
+    },
+    {
+     "depth": -0.3548109051300492,
+     "lost": true,
+     "peak_day": 90,
+     "t80": 88,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 1.0,
+     "ticker": "ABG",
+     "date": "2008-12-11",
+     "what": "8-K item 4.01"
+    },
+    {
+     "depth": -0.08047354393724071,
+     "lost": true,
+     "peak_day": 1,
+     "t80": 1,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "ACAD",
+     "date": "2015-03-25",
+     "what": "8-K item 4.01"
+    },
+    {
+     "depth": -0.1995652970857963,
+     "lost": true,
+     "peak_day": 42,
+     "t80": 39,
+     "by30": 0.7448537724259585,
+     "by60": 0.6616958572022489,
+     "end_share": 0.16709617292616052,
+     "ticker": "ACFN",
+     "date": "2010-04-09",
+     "what": "8-K item 4.01"
+    },
+    {
+     "depth": -0.30427178055030624,
+     "lost": true,
+     "peak_day": 83,
+     "t80": 83,
+     "by30": 0.0,
+     "by60": 0.14779393281096415,
+     "end_share": 0.40805551794025846,
+     "ticker": "ACFN",
+     "date": "2022-09-09",
+     "what": "8-K item 4.01"
+    }
+   ]
+  },
+  "auditor_resignation": {
+   "all": {
+    "events": 1,
+    "lost_5pct_or_more": 1,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 15,
+     "q1": 15.0,
+     "q3": 15.0
+    },
+    "t80": {
+     "median": 7,
+     "q1": 7.0,
+     "q3": 7.0
+    },
+    "by30": {
+     "median": 0.568,
+     "q1": 0.568,
+     "q3": 0.568
+    },
+    "by60": {
+     "median": 0.574,
+     "q1": 0.574,
+     "q3": 0.574
+    },
+    "end_share": {
+     "median": 0.718,
+     "q1": 0.718,
+     "q3": 0.718
+    },
+    "depth": {
+     "median": -0.653,
+     "q1": -0.653,
+     "q3": -0.653
+    }
+   },
+   "placebo": {
+    "events": 1,
+    "lost_5pct_or_more": 0,
+    "hit_rate": 0.0
+   },
+   "excess": null,
+   "excess_before_2018": null,
+   "excess_from_2018": null,
+   "before_2018": {
+    "events": 0,
+    "lost_5pct_or_more": 0,
+    "hit_rate": null
+   },
+   "from_2018": {
+    "events": 1,
+    "lost_5pct_or_more": 1,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 15,
+     "q1": 15.0,
+     "q3": 15.0
+    },
+    "t80": {
+     "median": 7,
+     "q1": 7.0,
+     "q3": 7.0
+    },
+    "by30": {
+     "median": 0.568,
+     "q1": 0.568,
+     "q3": 0.568
+    },
+    "by60": {
+     "median": 0.574,
+     "q1": 0.574,
+     "q3": 0.574
+    },
+    "end_share": {
+     "median": 0.718,
+     "q1": 0.718,
+     "q3": 0.718
+    },
+    "depth": {
+     "median": -0.653,
+     "q1": -0.653,
+     "q3": -0.653
+    }
+   },
+   "usable": false,
+   "examples": [
+    {
+     "depth": -0.6532517649445831,
+     "lost": true,
+     "peak_day": 15,
+     "t80": 7,
+     "by30": 0.5682703259269014,
+     "by60": 0.5742683337586717,
+     "end_share": 0.7178016047170886,
+     "ticker": "SMCI",
+     "date": "2024-10-30",
+     "what": "Auditor resigned"
+    }
+   ]
+  },
+  "bankruptcy": {
+   "all": {
+    "events": 9,
+    "lost_5pct_or_more": 6,
+    "hit_rate": 0.667,
+    "peak_day": {
+     "median": 17.0,
+     "q1": 4.25,
+     "q3": 74.0
+    },
+    "t80": {
+     "median": 9.5,
+     "q1": 2.5,
+     "q3": 34.5
+    },
+    "by30": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.286
+    },
+    "by60": {
+     "median": 0.131,
+     "q1": 0.0,
+     "q3": 0.302
+    },
+    "end_share": {
+     "median": 0.156,
+     "q1": 0.0,
+     "q3": 0.828
+    },
+    "depth": {
+     "median": -0.091,
+     "q1": -0.216,
+     "q3": -0.083
+    }
+   },
+   "placebo": {
+    "events": 6,
+    "lost_5pct_or_more": 4,
+    "hit_rate": 0.667,
+    "peak_day": {
+     "median": 84.5,
+     "q1": 76.25,
+     "q3": 90.0
+    },
+    "t80": {
+     "median": 49.5,
+     "q1": 41.5,
+     "q3": 59.75
+    },
+    "by30": {
+     "median": 0.519,
+     "q1": 0.328,
+     "q3": 0.641
+    },
+    "by60": {
+     "median": 0.535,
+     "q1": 0.239,
+     "q3": 0.778
+    },
+    "end_share": {
+     "median": 0.981,
+     "q1": 0.937,
+     "q3": 1.0
+    },
+    "depth": {
+     "median": -0.404,
+     "q1": -0.53,
+     "q3": -0.266
+    }
+   },
+   "excess": {
+    "pairs": 6,
+    "excess_day90": 0.5515,
+    "se_day90": 0.48,
+    "t_stat": 1.15,
+    "event_mean_day90": 0.5694,
+    "placebo_mean_day90": 0.0179,
+    "excess_by_day": {
+     "1": 0.0212,
+     "5": -0.204,
+     "10": 0.1361,
+     "20": 0.2759,
+     "30": 0.2834,
+     "45": 0.388,
+     "60": 0.4603,
+     "75": 0.4326,
+     "90": 0.5515
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": {
+    "pairs": 3,
+    "excess_day90": 0.4376,
+    "se_day90": 0.9206,
+    "t_stat": 0.48,
+    "event_mean_day90": 0.8587,
+    "placebo_mean_day90": 0.4211,
+    "excess_by_day": {
+     "1": -0.2741,
+     "5": -0.6952,
+     "10": 0.0154,
+     "20": 0.2545,
+     "30": 0.062,
+     "45": 0.2335,
+     "60": 0.2703,
+     "75": 0.2977,
+     "90": 0.4376
+    },
+    "is_loss": false
+   },
+   "excess_from_2018": {
+    "pairs": 3,
+    "excess_day90": 0.6654,
+    "se_day90": 0.2562,
+    "t_stat": 2.6,
+    "event_mean_day90": 0.28,
+    "placebo_mean_day90": -0.3854,
+    "excess_by_day": {
+     "1": 0.3166,
+     "5": 0.2871,
+     "10": 0.2567,
+     "20": 0.2974,
+     "30": 0.5047,
+     "45": 0.5424,
+     "60": 0.6503,
+     "75": 0.5675,
+     "90": 0.6654
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 5,
+    "lost_5pct_or_more": 3,
+    "hit_rate": 0.6,
+    "peak_day": {
+     "median": 8,
+     "q1": 5.5,
+     "q3": 49.0
+    },
+    "t80": {
+     "median": 4,
+     "q1": 3.0,
+     "q3": 46.5
+    },
+    "by30": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.191
+    },
+    "by60": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.131
+    },
+    "end_share": {
+     "median": 0.311,
+     "q1": 0.156,
+     "q3": 0.656
+    },
+    "depth": {
+     "median": -0.083,
+     "q1": -0.455,
+     "q3": -0.067
+    }
+   },
+   "from_2018": {
+    "events": 4,
+    "lost_5pct_or_more": 3,
+    "hit_rate": 0.75,
+    "peak_day": {
+     "median": 26,
+     "q1": 13.0,
+     "q3": 58.0
+    },
+    "t80": {
+     "median": 15,
+     "q1": 7.5,
+     "q3": 28.0
+    },
+    "by30": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.365
+    },
+    "by60": {
+     "median": 0.316,
+     "q1": 0.158,
+     "q3": 0.377
+    },
+    "end_share": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.5
+    },
+    "depth": {
+     "median": -0.097,
+     "q1": -0.177,
+     "q3": -0.091
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.0969738522770911,
+     "lost": true,
+     "peak_day": 26,
+     "t80": 15,
+     "by30": 0.7295494012525844,
+     "by60": 0.3161708496400142,
+     "end_share": 0.0,
+     "ticker": "BBDC",
+     "date": "2022-03-03",
+     "what": "8-K item 1.03"
+    },
+    {
+     "depth": -0.08277775743023685,
+     "lost": true,
+     "peak_day": 90,
+     "t80": 89,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 1.0,
+     "ticker": "CE",
+     "date": "2005-01-28",
+     "what": "8-K item 1.03"
+    },
+    {
+     "depth": -0.8264048909360319,
+     "lost": true,
+     "peak_day": 3,
+     "t80": 2,
+     "by30": 0.3818970818569294,
+     "by60": 0.2613774200654126,
+     "end_share": 0.31114331063484485,
+     "ticker": "HROW",
+     "date": "2011-06-27",
+     "what": "8-K item 1.03"
+    },
+    {
+     "depth": -0.08420025931577657,
+     "lost": true,
+     "peak_day": 0,
+     "t80": 0,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "NCMI",
+     "date": "2023-08-07",
+     "what": "8-K item 1.03"
+    },
+    {
+     "depth": -0.05035546861560436,
+     "lost": true,
+     "peak_day": 8,
+     "t80": 4,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "PPC",
+     "date": "2009-12-10",
+     "what": "8-K item 1.03"
+    },
+    {
+     "depth": -0.256222683378041,
+     "lost": true,
+     "peak_day": 90,
+     "t80": 41,
+     "by30": 0.0,
+     "by60": 0.43731838968655595,
+     "end_share": 1.0,
+     "ticker": "WOLF",
+     "date": "2025-09-30",
+     "what": "8-K item 1.03"
+    }
+   ]
+  },
+  "cyber": {
+   "all": {
+    "events": 9,
+    "lost_5pct_or_more": 7,
+    "hit_rate": 0.778,
+    "peak_day": {
+     "median": 73,
+     "q1": 65.5,
+     "q3": 85.5
+    },
+    "t80": {
+     "median": 57,
+     "q1": 45.0,
+     "q3": 75.5
+    },
+    "by30": {
+     "median": 0.124,
+     "q1": 0.004,
+     "q3": 0.345
+    },
+    "by60": {
+     "median": 0.377,
+     "q1": 0.0,
+     "q3": 0.694
+    },
+    "end_share": {
+     "median": 0.656,
+     "q1": 0.637,
+     "q3": 0.856
+    },
+    "depth": {
+     "median": -0.141,
+     "q1": -0.264,
+     "q3": -0.095
+    }
+   },
+   "placebo": {
+    "events": 9,
+    "lost_5pct_or_more": 4,
+    "hit_rate": 0.444,
+    "peak_day": {
+     "median": 55.5,
+     "q1": 45.5,
+     "q3": 68.0
+    },
+    "t80": {
+     "median": 42.0,
+     "q1": 37.75,
+     "q3": 54.25
+    },
+    "by30": {
+     "median": 0.26,
+     "q1": 0.0,
+     "q3": 0.574
+    },
+    "by60": {
+     "median": 0.086,
+     "q1": 0.0,
+     "q3": 0.358
+    },
+    "end_share": {
+     "median": 0.287,
+     "q1": 0.0,
+     "q3": 0.651
+    },
+    "depth": {
+     "median": -0.137,
+     "q1": -0.209,
+     "q3": -0.066
+    }
+   },
+   "excess": {
+    "pairs": 9,
+    "excess_day90": -0.0585,
+    "se_day90": 0.0816,
+    "t_stat": -0.72,
+    "event_mean_day90": -0.0393,
+    "placebo_mean_day90": 0.0191,
+    "excess_by_day": {
+     "1": -0.0274,
+     "5": -0.0179,
+     "10": -0.013,
+     "20": 0.0219,
+     "30": -0.0692,
+     "45": -0.0155,
+     "60": -0.0452,
+     "75": -0.0771,
+     "90": -0.0585
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": null,
+   "excess_from_2018": {
+    "pairs": 9,
+    "excess_day90": -0.0585,
+    "se_day90": 0.0816,
+    "t_stat": -0.72,
+    "event_mean_day90": -0.0393,
+    "placebo_mean_day90": 0.0191,
+    "excess_by_day": {
+     "1": -0.0274,
+     "5": -0.0179,
+     "10": -0.013,
+     "20": 0.0219,
+     "30": -0.0692,
+     "45": -0.0155,
+     "60": -0.0452,
+     "75": -0.0771,
+     "90": -0.0585
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 0,
+    "lost_5pct_or_more": 0,
+    "hit_rate": null
+   },
+   "from_2018": {
+    "events": 9,
+    "lost_5pct_or_more": 7,
+    "hit_rate": 0.778,
+    "peak_day": {
+     "median": 73,
+     "q1": 65.5,
+     "q3": 85.5
+    },
+    "t80": {
+     "median": 57,
+     "q1": 45.0,
+     "q3": 75.5
+    },
+    "by30": {
+     "median": 0.124,
+     "q1": 0.004,
+     "q3": 0.345
+    },
+    "by60": {
+     "median": 0.377,
+     "q1": 0.0,
+     "q3": 0.694
+    },
+    "end_share": {
+     "median": 0.656,
+     "q1": 0.637,
+     "q3": 0.856
+    },
+    "depth": {
+     "median": -0.141,
+     "q1": -0.264,
+     "q3": -0.095
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.14052513892117824,
+     "lost": true,
+     "peak_day": 84,
+     "t80": 78,
+     "by30": 0.12423195389234563,
+     "by60": 0.0,
+     "end_share": 0.9187492985559377,
+     "ticker": "COR",
+     "date": "2024-02-27",
+     "what": "8-K item 1.05"
+    },
+    {
+     "depth": -0.10875752768193814,
+     "lost": true,
+     "peak_day": 70,
+     "t80": 57,
+     "by30": 0.007347066399324043,
+     "by60": 0.7535484103967902,
+     "end_share": 0.6556085187987509,
+     "ticker": "COR",
+     "date": "2024-07-31",
+     "what": "8-K item 1.05"
+    },
+    {
+     "depth": -0.2758297877257678,
+     "lost": true,
+     "peak_day": 89,
+     "t80": 84,
+     "by30": 0.22236581833071548,
+     "by60": 0.3765342375738714,
+     "end_share": 0.7927897178459231,
+     "ticker": "DAIO",
+     "date": "2025-08-21",
+     "what": "8-K item 1.05"
+    },
+    {
+     "depth": -0.2518548778818239,
+     "lost": true,
+     "peak_day": 61,
+     "t80": 39,
+     "by30": 0.4682096390623333,
+     "by60": 0.966726221649529,
+     "end_share": 0.6236467650165295,
+     "ticker": "KTCC",
+     "date": "2024-05-10",
+     "what": "8-K item 1.05"
+    },
+    {
+     "depth": -0.0808140345992,
+     "lost": true,
+     "peak_day": 73,
+     "t80": 73,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.6507136821559331,
+     "ticker": "NUTX",
+     "date": "2026-08-31",
+     "what": "8-K item 1.05"
+    },
+    {
+     "depth": -0.05276031804512504,
+     "lost": true,
+     "peak_day": 4,
+     "t80": 4,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "SAH",
+     "date": "2024-07-05",
+     "what": "8-K item 1.05"
+    }
+   ]
+  },
+  "debt_acceleration": {
+   "all": {
+    "events": 153,
+    "lost_5pct_or_more": 115,
+    "hit_rate": 0.752,
+    "peak_day": {
+     "median": 65,
+     "q1": 42.5,
+     "q3": 86.0
+    },
+    "t80": {
+     "median": 51,
+     "q1": 28.0,
+     "q3": 71.0
+    },
+    "by30": {
+     "median": 0.34,
+     "q1": 0.008,
+     "q3": 0.621
+    },
+    "by60": {
+     "median": 0.553,
+     "q1": 0.053,
+     "q3": 0.748
+    },
+    "end_share": {
+     "median": 0.734,
+     "q1": 0.0,
+     "q3": 0.946
+    },
+    "depth": {
+     "median": -0.199,
+     "q1": -0.312,
+     "q3": -0.105
+    }
+   },
+   "placebo": {
+    "events": 146,
+    "lost_5pct_or_more": 105,
+    "hit_rate": 0.719,
+    "peak_day": {
+     "median": 63,
+     "q1": 40.0,
+     "q3": 83.0
+    },
+    "t80": {
+     "median": 47,
+     "q1": 27.0,
+     "q3": 68.0
+    },
+    "by30": {
+     "median": 0.335,
+     "q1": 0.0,
+     "q3": 0.594
+    },
+    "by60": {
+     "median": 0.396,
+     "q1": 0.0,
+     "q3": 0.744
+    },
+    "end_share": {
+     "median": 0.604,
+     "q1": 0.0,
+     "q3": 0.848
+    },
+    "depth": {
+     "median": -0.164,
+     "q1": -0.27,
+     "q3": -0.105
+    }
+   },
+   "excess": {
+    "pairs": 146,
+    "excess_day90": -0.0663,
+    "se_day90": 0.043,
+    "t_stat": -1.54,
+    "event_mean_day90": -0.0305,
+    "placebo_mean_day90": 0.0357,
+    "excess_by_day": {
+     "1": -0.0162,
+     "5": -0.0024,
+     "10": -0.0164,
+     "20": -0.0387,
+     "30": -0.0399,
+     "45": -0.0352,
+     "60": -0.0501,
+     "75": -0.0534,
+     "90": -0.0663
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": {
+    "pairs": 82,
+    "excess_day90": -0.047,
+    "se_day90": 0.042,
+    "t_stat": -1.12,
+    "event_mean_day90": -0.0416,
+    "placebo_mean_day90": 0.0054,
+    "excess_by_day": {
+     "1": -0.0183,
+     "5": -0.0044,
+     "10": -0.0273,
+     "20": -0.0393,
+     "30": -0.038,
+     "45": -0.0254,
+     "60": -0.0164,
+     "75": -0.023,
+     "90": -0.047
+    },
+    "is_loss": false
+   },
+   "excess_from_2018": {
+    "pairs": 64,
+    "excess_day90": -0.0909,
+    "se_day90": 0.0819,
+    "t_stat": -1.11,
+    "event_mean_day90": -0.0164,
+    "placebo_mean_day90": 0.0745,
+    "excess_by_day": {
+     "1": -0.0136,
+     "5": 0.0001,
+     "10": -0.0025,
+     "20": -0.0378,
+     "30": -0.0423,
+     "45": -0.0476,
+     "60": -0.0933,
+     "75": -0.0923,
+     "90": -0.0909
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 89,
+    "lost_5pct_or_more": 63,
+    "hit_rate": 0.708,
+    "peak_day": {
+     "median": 67,
+     "q1": 38.0,
+     "q3": 84.5
+    },
+    "t80": {
+     "median": 53,
+     "q1": 22.5,
+     "q3": 74.0
+    },
+    "by30": {
+     "median": 0.458,
+     "q1": 0.047,
+     "q3": 0.678
+    },
+    "by60": {
+     "median": 0.546,
+     "q1": 0.037,
+     "q3": 0.742
+    },
+    "end_share": {
+     "median": 0.759,
+     "q1": 0.113,
+     "q3": 0.952
+    },
+    "depth": {
+     "median": -0.196,
+     "q1": -0.296,
+     "q3": -0.103
+    }
+   },
+   "from_2018": {
+    "events": 64,
+    "lost_5pct_or_more": 52,
+    "hit_rate": 0.812,
+    "peak_day": {
+     "median": 61.0,
+     "q1": 43.75,
+     "q3": 86.0
+    },
+    "t80": {
+     "median": 48.0,
+     "q1": 33.25,
+     "q3": 71.0
+    },
+    "by30": {
+     "median": 0.163,
+     "q1": 0.0,
+     "q3": 0.42
+    },
+    "by60": {
+     "median": 0.594,
+     "q1": 0.124,
+     "q3": 0.754
+    },
+    "end_share": {
+     "median": 0.699,
+     "q1": 0.0,
+     "q3": 0.941
+    },
+    "depth": {
+     "median": -0.213,
+     "q1": -0.339,
+     "q3": -0.118
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.5317488538561743,
+     "lost": true,
+     "peak_day": 84,
+     "t80": 30,
+     "by30": 0.8094191096891495,
+     "by60": 0.835160567079827,
+     "end_share": 0.9673772281233707,
+     "ticker": "ABEO",
+     "date": "2012-09-18",
+     "what": "8-K item 2.04"
+    },
+    {
+     "depth": -0.08029301144335332,
+     "lost": true,
+     "peak_day": 42,
+     "t80": 39,
+     "by30": 0.12161463818615126,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "ACFN",
+     "date": "2006-11-03",
+     "what": "8-K item 2.04"
+    },
+    {
+     "depth": -0.1978935364873332,
+     "lost": true,
+     "peak_day": 75,
+     "t80": 75,
+     "by30": 0.0,
+     "by60": 0.20263432224356412,
+     "end_share": 0.6950122840658888,
+     "ticker": "ACFN",
+     "date": "2008-01-03",
+     "what": "8-K item 2.04"
+    },
+    {
+     "depth": -0.24193936992795229,
+     "lost": true,
+     "peak_day": 9,
+     "t80": 8,
+     "by30": 0.6285823211357366,
+     "by60": 0.0,
+     "end_share": 0.8680192860303055,
+     "ticker": "ACFN",
+     "date": "2015-04-13",
+     "what": "8-K item 2.04"
+    },
+    {
+     "depth": -0.6417146770658926,
+     "lost": true,
+     "peak_day": 21,
+     "t80": 8,
+     "by30": 0.8643839212434686,
+     "by60": 0.8135787303044554,
+     "end_share": 0.6150889272598632,
+     "ticker": "ACLS",
+     "date": "2009-01-15",
+     "what": "8-K item 2.04"
+    },
+    {
+     "depth": -0.09112444385891072,
+     "lost": true,
+     "peak_day": 59,
+     "t80": 38,
+     "by30": 0.00016214530796673955,
+     "by60": 0.766403180649406,
+     "end_share": 0.0,
+     "ticker": "ADSK",
+     "date": "2020-02-03",
+     "what": "8-K item 2.04"
+    }
+   ]
+  },
+  "export_controls": {
+   "all": {
+    "events": 2,
+    "lost_5pct_or_more": 2,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 50.5,
+     "q1": 47.25,
+     "q3": 53.75
+    },
+    "t80": {
+     "median": 25.5,
+     "q1": 19.75,
+     "q3": 31.25
+    },
+    "by30": {
+     "median": 0.631,
+     "q1": 0.618,
+     "q3": 0.645
+    },
+    "by60": {
+     "median": 0.717,
+     "q1": 0.604,
+     "q3": 0.829
+    },
+    "end_share": {
+     "median": 0.268,
+     "q1": 0.134,
+     "q3": 0.402
+    },
+    "depth": {
+     "median": -0.23,
+     "q1": -0.257,
+     "q3": -0.203
+    }
+   },
+   "placebo": {
+    "events": 2,
+    "lost_5pct_or_more": 2,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 31.5,
+     "q1": 30.25,
+     "q3": 32.75
+    },
+    "t80": {
+     "median": 27.0,
+     "q1": 23.5,
+     "q3": 30.5
+    },
+    "by30": {
+     "median": 0.461,
+     "q1": 0.452,
+     "q3": 0.469
+    },
+    "by60": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0
+    },
+    "end_share": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0
+    },
+    "depth": {
+     "median": -0.072,
+     "q1": -0.076,
+     "q3": -0.067
+    }
+   },
+   "excess": null,
+   "excess_before_2018": null,
+   "excess_from_2018": null,
+   "before_2018": {
+    "events": 0,
+    "lost_5pct_or_more": 0,
+    "hit_rate": null
+   },
+   "from_2018": {
+    "events": 2,
+    "lost_5pct_or_more": 2,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 50.5,
+     "q1": 47.25,
+     "q3": 53.75
+    },
+    "t80": {
+     "median": 25.5,
+     "q1": 19.75,
+     "q3": 31.25
+    },
+    "by30": {
+     "median": 0.631,
+     "q1": 0.618,
+     "q3": 0.645
+    },
+    "by60": {
+     "median": 0.717,
+     "q1": 0.604,
+     "q3": 0.829
+    },
+    "end_share": {
+     "median": 0.268,
+     "q1": 0.134,
+     "q3": 0.402
+    },
+    "depth": {
+     "median": -0.23,
+     "q1": -0.257,
+     "q3": -0.203
+    }
+   },
+   "usable": false,
+   "examples": [
+    {
+     "depth": -0.2841118490713844,
+     "lost": true,
+     "peak_day": 57,
+     "t80": 37,
+     "by30": 0.6049375697014597,
+     "by60": 0.9421787178556578,
+     "end_share": 0.5365786324444289,
+     "ticker": "AMD",
+     "date": "2022-08-31",
+     "what": "8-K: same US licence requirement"
+    },
+    {
+     "depth": -0.1757460832135378,
+     "lost": true,
+     "peak_day": 44,
+     "t80": 14,
+     "by30": 0.6579585349631738,
+     "by60": 0.491085396853241,
+     "end_share": 0.0,
+     "ticker": "NVDA",
+     "date": "2022-08-31",
+     "what": "8-K: US licence requirement on advanced chips to China"
+    }
+   ]
+  },
+  "fraud_allegation": {
+   "all": {
+    "events": 1,
+    "lost_5pct_or_more": 1,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 79,
+     "q1": 79.0,
+     "q3": 79.0
+    },
+    "t80": {
+     "median": 71,
+     "q1": 71.0,
+     "q3": 71.0
+    },
+    "by30": {
+     "median": 0.416,
+     "q1": 0.416,
+     "q3": 0.416
+    },
+    "by60": {
+     "median": 0.264,
+     "q1": 0.264,
+     "q3": 0.264
+    },
+    "end_share": {
+     "median": 0.521,
+     "q1": 0.521,
+     "q3": 0.521
+    },
+    "depth": {
+     "median": -0.741,
+     "q1": -0.741,
+     "q3": -0.741
+    }
+   },
+   "placebo": {
+    "events": 1,
+    "lost_5pct_or_more": 1,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 24,
+     "q1": 24.0,
+     "q3": 24.0
+    },
+    "t80": {
+     "median": 24,
+     "q1": 24.0,
+     "q3": 24.0
+    },
+    "by30": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0
+    },
+    "by60": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0
+    },
+    "end_share": {
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0
+    },
+    "depth": {
+     "median": -0.072,
+     "q1": -0.072,
+     "q3": -0.072
+    }
+   },
+   "excess": null,
+   "excess_before_2018": null,
+   "excess_from_2018": null,
+   "before_2018": {
+    "events": 0,
+    "lost_5pct_or_more": 0,
+    "hit_rate": null
+   },
+   "from_2018": {
+    "events": 1,
+    "lost_5pct_or_more": 1,
+    "hit_rate": 1.0,
+    "peak_day": {
+     "median": 79,
+     "q1": 79.0,
+     "q3": 79.0
+    },
+    "t80": {
+     "median": 71,
+     "q1": 71.0,
+     "q3": 71.0
+    },
+    "by30": {
+     "median": 0.416,
+     "q1": 0.416,
+     "q3": 0.416
+    },
+    "by60": {
+     "median": 0.264,
+     "q1": 0.264,
+     "q3": 0.264
+    },
+    "end_share": {
+     "median": 0.521,
+     "q1": 0.521,
+     "q3": 0.521
+    },
+    "depth": {
+     "median": -0.741,
+     "q1": -0.741,
+     "q3": -0.741
+    }
+   },
+   "usable": false,
+   "examples": [
+    {
+     "depth": -0.7411342229912345,
+     "lost": true,
+     "peak_day": 79,
+     "t80": 71,
+     "by30": 0.41597001303078995,
+     "by60": 0.2636090281017264,
+     "end_share": 0.5207566899763452,
+     "ticker": "SMCI",
+     "date": "2024-08-27",
+     "what": "Short-seller report published"
+    }
+   ]
+  },
+  "impairment": {
+   "all": {
+    "events": 248,
+    "lost_5pct_or_more": 177,
+    "hit_rate": 0.714,
+    "peak_day": {
+     "median": 59,
+     "q1": 26.0,
+     "q3": 81.0
+    },
+    "t80": {
+     "median": 43,
+     "q1": 16.0,
+     "q3": 64.0
+    },
+    "by30": {
+     "median": 0.232,
+     "q1": 0.0,
+     "q3": 0.493
+    },
+    "by60": {
+     "median": 0.472,
+     "q1": 0.0,
+     "q3": 0.702
+    },
+    "end_share": {
+     "median": 0.479,
+     "q1": 0.0,
+     "q3": 0.842
+    },
+    "depth": {
+     "median": -0.157,
+     "q1": -0.252,
+     "q3": -0.094
+    }
+   },
+   "placebo": {
+    "events": 233,
+    "lost_5pct_or_more": 180,
+    "hit_rate": 0.773,
+    "peak_day": {
+     "median": 63.5,
+     "q1": 30.0,
+     "q3": 82.25
+    },
+    "t80": {
+     "median": 49.5,
+     "q1": 18.75,
+     "q3": 70.0
+    },
+    "by30": {
+     "median": 0.25,
+     "q1": 0.0,
+     "q3": 0.522
+    },
+    "by60": {
+     "median": 0.464,
+     "q1": 0.0,
+     "q3": 0.722
+    },
+    "end_share": {
+     "median": 0.663,
+     "q1": 0.0,
+     "q3": 0.905
+    },
+    "depth": {
+     "median": -0.146,
+     "q1": -0.235,
+     "q3": -0.095
+    }
+   },
+   "excess": {
+    "pairs": 233,
+    "excess_day90": 0.069,
+    "se_day90": 0.0272,
+    "t_stat": 2.53,
+    "event_mean_day90": 0.0466,
+    "placebo_mean_day90": -0.0224,
+    "excess_by_day": {
+     "1": 0.0032,
+     "5": 0.0078,
+     "10": 0.0206,
+     "20": 0.0203,
+     "30": 0.0222,
+     "45": 0.0318,
+     "60": 0.0267,
+     "75": 0.0467,
+     "90": 0.069
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": {
+    "pairs": 141,
+    "excess_day90": 0.066,
+    "se_day90": 0.0338,
+    "t_stat": 1.96,
+    "event_mean_day90": 0.0667,
+    "placebo_mean_day90": 0.0007,
+    "excess_by_day": {
+     "1": 0.0048,
+     "5": 0.0092,
+     "10": 0.0213,
+     "20": 0.0225,
+     "30": 0.0296,
+     "45": 0.0508,
+     "60": 0.0419,
+     "75": 0.0556,
+     "90": 0.066
+    },
+    "is_loss": false
+   },
+   "excess_from_2018": {
+    "pairs": 92,
+    "excess_day90": 0.0736,
+    "se_day90": 0.0456,
+    "t_stat": 1.61,
+    "event_mean_day90": 0.0158,
+    "placebo_mean_day90": -0.0578,
+    "excess_by_day": {
+     "1": 0.0008,
+     "5": 0.0056,
+     "10": 0.0196,
+     "20": 0.0169,
+     "30": 0.0109,
+     "45": 0.0027,
+     "60": 0.0036,
+     "75": 0.0331,
+     "90": 0.0736
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 155,
+    "lost_5pct_or_more": 104,
+    "hit_rate": 0.671,
+    "peak_day": {
+     "median": 53.0,
+     "q1": 20.0,
+     "q3": 80.25
+    },
+    "t80": {
+     "median": 36.5,
+     "q1": 8.75,
+     "q3": 62.25
+    },
+    "by30": {
+     "median": 0.253,
+     "q1": 0.006,
+     "q3": 0.503
+    },
+    "by60": {
+     "median": 0.439,
+     "q1": 0.0,
+     "q3": 0.703
+    },
+    "end_share": {
+     "median": 0.46,
+     "q1": 0.0,
+     "q3": 0.811
+    },
+    "depth": {
+     "median": -0.145,
+     "q1": -0.243,
+     "q3": -0.084
+    }
+   },
+   "from_2018": {
+    "events": 93,
+    "lost_5pct_or_more": 73,
+    "hit_rate": 0.785,
+    "peak_day": {
+     "median": 63,
+     "q1": 36.0,
+     "q3": 81.0
+    },
+    "t80": {
+     "median": 49,
+     "q1": 28.0,
+     "q3": 64.0
+    },
+    "by30": {
+     "median": 0.205,
+     "q1": 0.0,
+     "q3": 0.469
+    },
+    "by60": {
+     "median": 0.495,
+     "q1": 0.102,
+     "q3": 0.697
+    },
+    "end_share": {
+     "median": 0.547,
+     "q1": 0.0,
+     "q3": 0.877
+    },
+    "depth": {
+     "median": -0.182,
+     "q1": -0.286,
+     "q3": -0.111
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.2279548538071665,
+     "lost": true,
+     "peak_day": 87,
+     "t80": 31,
+     "by30": 0.7085133826044961,
+     "by60": 0.9512886090983628,
+     "end_share": 0.9198894482695127,
+     "ticker": "ABBV",
+     "date": "2019-01-04",
+     "what": "8-K item 2.06"
+    },
+    {
+     "depth": -0.07191581806276537,
+     "lost": true,
+     "peak_day": 12,
+     "t80": 12,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "ABBV",
+     "date": "2025-01-10",
+     "what": "8-K item 2.06"
+    },
+    {
+     "depth": -0.2509413127787655,
+     "lost": true,
+     "peak_day": 89,
+     "t80": 20,
+     "by30": 0.3945931451775282,
+     "by60": 0.5920195514442185,
+     "end_share": 0.9422829951206317,
+     "ticker": "ACFN",
+     "date": "2009-12-31",
+     "what": "8-K item 2.06"
+    },
+    {
+     "depth": -0.07685743444438686,
+     "lost": true,
+     "peak_day": 32,
+     "t80": 0,
+     "by30": 0.16859727333457117,
+     "by60": 0.01509742099586986,
+     "end_share": 0.5747052499868504,
+     "ticker": "ACFN",
+     "date": "2010-11-12",
+     "what": "8-K item 2.06"
+    },
+    {
+     "depth": -0.39032208772684096,
+     "lost": true,
+     "peak_day": 3,
+     "t80": 1,
+     "by30": 0.8049975940837776,
+     "by60": 0.8881185001959009,
+     "end_share": 0.4556299133884415,
+     "ticker": "ACFN",
+     "date": "2013-10-07",
+     "what": "8-K item 2.06"
+    },
+    {
+     "depth": -0.09326592016801061,
+     "lost": true,
+     "peak_day": 19,
+     "t80": 4,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.0,
+     "ticker": "ADSK",
+     "date": "2009-02-26",
+     "what": "8-K item 2.06"
+    }
+   ]
+  },
+  "restatement": {
+   "all": {
+    "events": 220,
+    "lost_5pct_or_more": 178,
+    "hit_rate": 0.809,
+    "peak_day": {
+     "median": 62.0,
+     "q1": 28.0,
+     "q3": 83.75
+    },
+    "t80": {
+     "median": 42.0,
+     "q1": 19.25,
+     "q3": 65.75
+    },
+    "by30": {
+     "median": 0.315,
+     "q1": 0.0,
+     "q3": 0.625
+    },
+    "by60": {
+     "median": 0.453,
+     "q1": 0.0,
+     "q3": 0.687
+    },
+    "end_share": {
+     "median": 0.649,
+     "q1": 0.0,
+     "q3": 0.926
+    },
+    "depth": {
+     "median": -0.21,
+     "q1": -0.334,
+     "q3": -0.123
+    }
+   },
+   "placebo": {
+    "events": 179,
+    "lost_5pct_or_more": 144,
+    "hit_rate": 0.804,
+    "peak_day": {
+     "median": 64.0,
+     "q1": 39.75,
+     "q3": 81.25
+    },
+    "t80": {
+     "median": 47.0,
+     "q1": 24.0,
+     "q3": 66.0
+    },
+    "by30": {
+     "median": 0.314,
+     "q1": 0.0,
+     "q3": 0.511
+    },
+    "by60": {
+     "median": 0.491,
+     "q1": 0.035,
+     "q3": 0.738
+    },
+    "end_share": {
+     "median": 0.625,
+     "q1": 0.0,
+     "q3": 0.878
+    },
+    "depth": {
+     "median": -0.194,
+     "q1": -0.325,
+     "q3": -0.124
+    }
+   },
+   "excess": {
+    "pairs": 179,
+    "excess_day90": -0.0083,
+    "se_day90": 0.0851,
+    "t_stat": -0.1,
+    "event_mean_day90": 0.046,
+    "placebo_mean_day90": 0.0543,
+    "excess_by_day": {
+     "1": -0.0071,
+     "5": -0.0178,
+     "10": -0.0122,
+     "20": -0.0162,
+     "30": -0.0008,
+     "45": 0.0188,
+     "60": 0.0172,
+     "75": 0.0336,
+     "90": -0.0083
+    },
+    "is_loss": false
+   },
+   "excess_before_2018": {
+    "pairs": 101,
+    "excess_day90": 0.0776,
+    "se_day90": 0.0993,
+    "t_stat": 0.78,
+    "event_mean_day90": 0.0556,
+    "placebo_mean_day90": -0.0219,
+    "excess_by_day": {
+     "1": -0.0088,
+     "5": -0.0177,
+     "10": -0.0039,
+     "20": -0.0299,
+     "30": -0.0075,
+     "45": -0.0108,
+     "60": 0.0313,
+     "75": 0.0962,
+     "90": 0.0776
+    },
+    "is_loss": false
+   },
+   "excess_from_2018": {
+    "pairs": 78,
+    "excess_day90": -0.1195,
+    "se_day90": 0.1459,
+    "t_stat": -0.82,
+    "event_mean_day90": 0.0334,
+    "placebo_mean_day90": 0.153,
+    "excess_by_day": {
+     "1": -0.0049,
+     "5": -0.018,
+     "10": -0.023,
+     "20": 0.0015,
+     "30": 0.0079,
+     "45": 0.0572,
+     "60": -0.001,
+     "75": -0.0474,
+     "90": -0.1195
+    },
+    "is_loss": false
+   },
+   "before_2018": {
+    "events": 127,
+    "lost_5pct_or_more": 99,
+    "hit_rate": 0.78,
+    "peak_day": {
+     "median": 61,
+     "q1": 31.5,
+     "q3": 81.5
+    },
+    "t80": {
+     "median": 38,
+     "q1": 20.0,
+     "q3": 56.0
+    },
+    "by30": {
+     "median": 0.421,
+     "q1": 0.0,
+     "q3": 0.678
+    },
+    "by60": {
+     "median": 0.527,
+     "q1": 0.089,
+     "q3": 0.749
+    },
+    "end_share": {
+     "median": 0.638,
+     "q1": 0.014,
+     "q3": 0.901
+    },
+    "depth": {
+     "median": -0.183,
+     "q1": -0.314,
+     "q3": -0.112
+    }
+   },
+   "from_2018": {
+    "events": 93,
+    "lost_5pct_or_more": 79,
+    "hit_rate": 0.849,
+    "peak_day": {
+     "median": 63,
+     "q1": 22.5,
+     "q3": 85.5
+    },
+    "t80": {
+     "median": 49,
+     "q1": 17.0,
+     "q3": 73.0
+    },
+    "by30": {
+     "median": 0.098,
+     "q1": 0.0,
+     "q3": 0.547
+    },
+    "by60": {
+     "median": 0.218,
+     "q1": 0.0,
+     "q3": 0.628
+    },
+    "end_share": {
+     "median": 0.67,
+     "q1": 0.0,
+     "q3": 0.954
+    },
+    "depth": {
+     "median": -0.22,
+     "q1": -0.35,
+     "q3": -0.146
+    }
+   },
+   "usable": true,
+   "examples": [
+    {
+     "depth": -0.13804435441691287,
+     "lost": true,
+     "peak_day": 13,
+     "t80": 6,
+     "by30": 0.6259655215924157,
+     "by60": 0.0,
+     "end_share": 0.34312332564871617,
+     "ticker": "ACEL",
+     "date": "2021-03-16",
+     "what": "8-K item 4.02"
+    },
+    {
+     "depth": -0.09062225840059213,
+     "lost": true,
+     "peak_day": 52,
+     "t80": 52,
+     "by30": 0.0,
+     "by60": 0.6584408796986696,
+     "end_share": 0.053487583718168766,
+     "ticker": "ACIW",
+     "date": "2006-10-27",
+     "what": "8-K item 4.02"
+    },
+    {
+     "depth": -0.300843007425037,
+     "lost": true,
+     "peak_day": 80,
+     "t80": 78,
+     "by30": 0.0,
+     "by60": 0.0,
+     "end_share": 0.8510454077974341,
+     "ticker": "ACIW",
+     "date": "2009-02-17",
+     "what": "8-K item 4.02"
+    },
+    {
+     "depth": -0.10108717951113633,
+     "lost": true,
+     "peak_day": 30,
+     "t80": 24,
+     "by30": 1.0,
+     "by60": 0.3820868164800511,
+     "end_share": 0.0,
+     "ticker": "ADSK",
+     "date": "2007-02-27",
+     "what": "8-K item 4.02"
+    },
+    {
+     "depth": -0.7714541699145518,
+     "lost": true,
+     "peak_day": 20,
+     "t80": 19,
+     "by30": 0.5644095609124974,
+     "by60": 0.8199746008537688,
+     "end_share": 0.8562756528890721,
+     "ticker": "AEYE",
+     "date": "2015-04-01",
+     "what": "8-K item 4.02"
+    },
+    {
+     "depth": -0.4933653427083846,
+     "lost": true,
+     "peak_day": 90,
+     "t80": 52,
+     "by30": 0.5323317365587728,
+     "by60": 0.8659708791105053,
+     "end_share": 1.0,
+     "ticker": "AGX",
+     "date": "2005-09-20",
+     "what": "8-K item 4.02"
+    }
+   ]
+  }
+ },
+ "limits": "(also written to the output file)\n  * Share price reacts to expectations, usually faster than the underlying revenue or cash loss arrives.\n    The profile describes when the market prices the loss, which is when the credit and funding reaction\n    starts; it is not a revenue timeline.\n  * Tickers come from today's SEC list, so companies that have since been delisted are missing\n    (survivorship bias: the worst outcomes are under-represented, and drops look smaller and shorter).\n  * An 8-K filed after the close is priced on the next session; filings made days after the trigger\n    (a late 8-K) start the clock late. Both bias peak days later by a day or two, not by weeks.\n  * Overlapping events for the same company inside 90 days are dropped after the first."
+}

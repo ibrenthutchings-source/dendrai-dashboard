@@ -4,3 +4,5 @@ __pycache__/
 *.json
 .event_cache/
 !event_model.json
+.price_cache/
+!grey_swan_speed.json
