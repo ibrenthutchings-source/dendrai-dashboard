@@ -671,6 +671,46 @@ function GsRegisterBanner({ data, risks, onAddRisk, onOpenGate1 }) {
   );
 }
 
+function GsFinancialPanel({ fi }) {
+  const money = v => v == null ? "–" : (v < 0 ? "-" : "") + window.fmtMoneyM(Math.abs(Math.round(v)));
+  const cell = (m, v) => v == null ? "–" : m.unit === "months" ? `${v.toFixed(0)} mo` : money(v);
+  const flagInk = { R: "var(--red-ink)", A: "var(--amber-ink)" };
+  return (
+    <div className="scen-section" style={{marginTop: 12, width: "100%"}}>
+      <div className="lbl">What this does to the company · {fi.channel_label}</div>
+      <table style={{width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6}}>
+        <thead>
+          <tr style={{color: "var(--ink-3)", textAlign: "right"}}>
+            <th style={{textAlign: "left", fontWeight: 500}}>Measure</th><th style={{fontWeight: 500}}>Mild</th><th style={{fontWeight: 500}}>Central</th><th style={{fontWeight: 500}}>Severe</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fi.metrics.map(m => (
+            <tr key={m.key} style={{borderTop: "1px solid var(--line, #e5e5e5)"}}>
+              <td style={{padding: "3px 0"}}>{m.label}</td>
+              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.mild)}</td>
+              <td className="mono" style={{textAlign: "right", fontWeight: 600}}>{cell(m, m.central)}</td>
+              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.severe)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {fi.flags.length > 0 && (
+        <ul style={{margin: "8px 0 0", paddingLeft: 16, fontSize: 11.5}}>
+          {fi.flags.map((f, i) => <li key={i} style={{color: flagInk[f.level] || "var(--ink-2)"}}>{f.text}</li>)}
+        </ul>
+      )}
+      <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 8, lineHeight: 1.5}}>
+        <div>{fi.recovery_note}.</div>
+        <div>{fi.secondary_effects}</div>
+        {fi.basis.map((b, i) => <div key={i}>{b}.</div>)}
+        <div>{fi.range_note}</div>
+        <div>Not in the data: {fi.data_gaps.join(" ")}</div>
+      </div>
+    </div>
+  );
+}
+
 // ---------- GREY SWAN WATCHLIST: every event scored on loss, chance and speed, sortable, details for any of them ----------
 const GS_SPEED_WORD = { fast: "Fast", steady: "Steady", slow: "Slow" };
 const GS_SPEED_ARROWS = { fast: "▲▲▲", steady: "▲▲", slow: "▲" };
