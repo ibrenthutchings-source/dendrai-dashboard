@@ -429,18 +429,22 @@ function HistoricalAnalogsGrid({ data, ticker, peerTickers, greySwan }) {
 const GS_DAY = t => (t === "T+0" ? "Today" : String(t).replace(/^T\+/, "Day "));
 const GS_FONT = "Geist Mono, monospace";
 
-function GsScoreChart({ ts, ragColor, ragInk }) {
+function GsScoreChart({ ts, curve, speed, ragColor, ragInk }) {
   const W = 440, H = 230, padL = 46, padR = 34, padT = 26, padB = 30, maxScore = 25;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const xAt = i => padL + plotW * (i / (ts.length - 1));
+  const useCurve = Array.isArray(curve) && curve.length > 2;
+  const dayOf = t => (t.t === "T+0" ? 0 : parseInt(String(t.t).replace(/^T\+/, ""), 10) || 0);
+  const xAt = d => padL + plotW * (d / 90);
   const y = s => padT + plotH - (Math.min(s, maxScore) / maxScore) * plotH;
-  const pts = ts.map((t, i) => [xAt(i), y(t.score)]);
-  const line = pts.map(p => p.join(",")).join(" ");
-  const area = `${padL},${y(0)} ${line} ${xAt(ts.length - 1)},${y(0)}`;
+  const series = useCurve ? curve.map(c => [c.d, c.score]) : ts.map(t => [dayOf(t), t.score]);
+  const line = series.map(([d, sc]) => `${xAt(d)},${y(sc)}`).join(" ");
+  const area = `${padL},${y(0)} ${line} ${xAt(90)},${y(0)}`;
+  const plat = speed && speed.plateau_day;
+  const peakScore = ts[ts.length - 1].score;
   return (
     <div className="gs-chart">
-      <div className="gs-chart-title">How bad the risk score gets <span>(0 to 25)</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Risk score at today, day 30, day 60 and day 90">
+      <div className="gs-chart-title">How bad the risk score gets <span>(0 to 25){speed ? " · " + (plat ? `peaks on day ${plat}, then stays there` : "still rising on day 90") : ""}</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={"Risk score over 90 days" + (plat ? `, peaking on day ${plat}` : ", still rising on day 90")}>
         <rect x={padL} y={y(25)} width={plotW} height={y(15) - y(25)} fill="var(--red)" opacity="0.10"/>
         <rect x={padL} y={y(15)} width={plotW} height={y(9) - y(15)} fill="var(--amber)" opacity="0.10"/>
         <rect x={padL} y={y(9)} width={plotW} height={y(0) - y(9)} fill="var(--green)" opacity="0.10"/>
@@ -451,13 +455,23 @@ function GsScoreChart({ ts, ragColor, ragInk }) {
         <line x1={padL} x2={W - padR} y1={y(9)} y2={y(9)} stroke="var(--amber)" strokeWidth="0.8" strokeDasharray="3 3" opacity="0.6"/>
         <polygon points={area} fill="var(--ink)" opacity="0.06"/>
         <polyline points={line} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round"/>
-        {ts.map((t, i) => (
-          <g key={i}>
-            <circle cx={pts[i][0]} cy={pts[i][1]} r="6" fill={ragColor[t.rag]} stroke="var(--surface)" strokeWidth="2"/>
-            <text x={pts[i][0]} y={Math.max(12, pts[i][1] - 12)} textAnchor="middle" fontSize="12" fontWeight="600" fill={ragInk[t.rag]} fontFamily={GS_FONT}>{t.score.toFixed(1)}</text>
-            <text x={pts[i][0]} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--ink-3)" fontFamily={GS_FONT}>{GS_DAY(t.t)}</text>
+        {plat ? (
+          <g>
+            <line x1={xAt(plat)} x2={xAt(plat)} y1={padT} y2={padT + plotH} stroke="var(--ink-3)" strokeWidth="0.8" strokeDasharray="2 3"/>
+            <text x={xAt(plat)} y={padT - 8} textAnchor="middle" fontSize="10" fill="var(--ink-3)" fontFamily={GS_FONT}>peak · day {plat}</text>
+            <circle cx={xAt(plat)} cy={y(peakScore)} r="4" fill="var(--ink)"/>
           </g>
-        ))}
+        ) : null}
+        {ts.map((t, i) => {
+          const cx = xAt(dayOf(t)), cy = y(t.score);
+          return (
+            <g key={i}>
+              <circle cx={cx} cy={cy} r="6" fill={ragColor[t.rag]} stroke="var(--surface)" strokeWidth="2"/>
+              <text x={cx} y={Math.max(12, cy - 12)} textAnchor="middle" fontSize="12" fontWeight="600" fill={ragInk[t.rag]} fontFamily={GS_FONT}>{t.score.toFixed(1)}</text>
+              <text x={cx} y={H - 10} textAnchor="middle" fontSize="11" fill="var(--ink-3)" fontFamily={GS_FONT}>{GS_DAY(t.t)}</text>
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
@@ -657,36 +671,88 @@ function GsRegisterBanner({ data, risks, onAddRisk, onOpenGate1 }) {
   );
 }
 
-// ---------- GREY SWAN WATCHLIST: the lead event plus the next-most-likely ones, details for any of them ----------
+// ---------- GREY SWAN WATCHLIST: every event scored on loss, chance and speed, sortable, details for any of them ----------
+const GS_SPEED_WORD = { fast: "Fast", steady: "Steady", slow: "Slow" };
+const GS_SPEED_ARROWS = { fast: "▲▲▲", steady: "▲▲", slow: "▲" };
+// Expected loss = chance of the trigger in 12 months x the loss if it happens (day 90). Null with no dollar figure.
+const gsExpectedLossM = d => (d.peak_impact_m > 0 && d.probability_pct != null) ? d.peak_impact_m * d.probability_pct / 100 : null;
+const GS_SORTS = [
+  { id: "expected", label: "Expected loss", key: d => gsExpectedLossM(d) },
+  { id: "loss",     label: "Loss if it happens", key: d => (d.peak_impact_m > 0 ? d.peak_impact_m : null) },
+  { id: "chance",   label: "Chance", key: d => d.probability_pct },
+  { id: "speed",    label: "Speed", key: d => (d.speed ? d.speed.rise_30d - (d.speed.days_to_red ?? 91) / 1000 : null) },
+  { id: "evidence", label: "Evidence match", key: d => (d.selection ? d.selection.event_score : null) },
+];
+function GsSpeedSpark({ curve, plateau }) {
+  if (!Array.isArray(curve) || curve.length < 3) return null;
+  const W = 64, H = 22, mx = Math.max(...curve.map(c => c.score), 1), mn = Math.min(...curve.map(c => c.score));
+  const x = d => 1 + (W - 2) * d / 90, y = s => H - 2 - (H - 4) * ((s - mn) / Math.max(mx - mn, 0.1));
+  return (
+    <svg className="gs-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <polyline points={curve.map(c => `${x(c.d)},${y(c.score)}`).join(" ")} fill="none" stroke="var(--ink-2)" strokeWidth="1.6" strokeLinejoin="round"/>
+      {plateau ? <circle cx={x(plateau)} cy={y(mx)} r="2.4" fill="var(--red)"/> : <circle cx={x(90)} cy={y(mx)} r="2.4" fill="var(--red)"/>}
+    </svg>
+  );
+}
+function GsSpeedCell({ d }) {
+  const sp = d.speed;
+  if (!sp) return <span className="muted">—</span>;
+  return (
+    <span className="gs-speed" title={`The score climbs at most ${sp.rise_30d} points in any 30 days${sp.days_to_red != null ? `, and turns red on day ${sp.days_to_red}` : ""}.`}>
+      <GsSpeedSpark curve={d.curve} plateau={sp.plateau_day}/>
+      <span className="gs-speed-txt">
+        <b className={"gs-speed-" + sp.band}>{GS_SPEED_ARROWS[sp.band]} {GS_SPEED_WORD[sp.band]}</b>
+        <span>{sp.plateau_day ? `peaks day ${sp.plateau_day}` : "rising at day 90"}</span>
+      </span>
+    </span>
+  );
+}
 function GreySwanWatchlist({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
   const alts = Array.isArray(data.alternatives) ? data.alternatives : [];
-  const items = [data, ...alts];
-  const [sel, setSel] = React.useState(0);
+  const [sortId, setSortId] = React.useState("expected");
+  const [selName, setSelName] = React.useState(data.name);
   const [open, setOpen] = React.useState(true);
-  const cur = items[Math.min(sel, items.length - 1)];
+  const sorter = GS_SORTS.find(x => x.id === sortId) || GS_SORTS[0];
+  // Highest first; events with no value for the chosen measure go last; ties keep the evidence order.
+  const items = React.useMemo(() => {
+    const base = [data, ...alts];
+    return base.map((it, i) => ({ it, i, k: sorter.key(it) }))
+      .sort((a, b) => (a.k == null) - (b.k == null) || (b.k ?? 0) - (a.k ?? 0) || a.i - b.i).map(x => x.it);
+  }, [data, alts, sorter]);
+  const cur = items.find(x => x.name === selName) || items[0];
   const sales = d => d.peak_impact_m > 0 ? window.fmtMoneyM(d.peak_impact_m) : `~${Math.abs(d.revenue_impact_pct)}% of a year`;
-  const pick = i => { if (i === sel) setOpen(o => !o); else { setSel(i); setOpen(true); } };
+  const pick = name => { if (name === cur.name) setOpen(o => !o); else { setSelName(name); setOpen(true); } };
+  const ragWord = { R: "Red", A: "Amber", G: "Green" };
   return (
     <div>
       {items.length > 1 && (
         <div className="gs-watch">
           <div className="gs-watch-head">
             <span className="gs-watch-title">Other events that could cascade within 90 days</span>
-            <span className="gs-watch-sub">Ranked by how strongly this company's filings, news, risk register and numbers point to each. Select any event to open or close its detail below.</span>
+            <span className="gs-watch-sub">Each event is scored on what it would cost, how likely the trigger is in the next 12 months, and how fast the loss arrives. Select any event to open or close its detail below.</span>
+          </div>
+          <div className="gs-sortbar" role="group" aria-label="Sort events by">
+            <span>Sort by</span>
+            {GS_SORTS.map(x => (
+              <button key={x.id} type="button" className={"gs-sort" + (x.id === sortId ? " on" : "")} aria-pressed={x.id === sortId} onClick={() => setSortId(x.id)}>{x.label}</button>
+            ))}
           </div>
           <div className="gs-watch-rows">
             <div className="gs-watch-row gs-watch-cols" aria-hidden="true">
-              <span>Event</span><span>Chance in 12 months</span><span>Risk score at day 90</span><span>Loss at day 90</span><span>On risk register?</span><span></span>
+              <span>Event</span><span>Chance in 12 months</span><span>Loss if it happens</span><span>Risk score at peak</span><span>Speed</span><span>On risk register?</span><span></span>
             </div>
-            {items.map((it, i) => {
+            {items.map(it => {
               const st = gsRegisterStatus(it, risks);
-              const isOpen = i === sel && open;
+              const isOpen = it.name === cur.name && open;
+              const exp = gsExpectedLossM(it);
               return (
-                <button key={it.name} type="button" aria-expanded={isOpen} className={"gs-watch-row" + (i === sel ? " on" : "")} onClick={() => pick(i)}>
-                  <span className="gs-watch-name">{i === 0 && <span className="gs-watch-lead">Most likely</span>}{it.name}</span>
-                  <span className="mono">{gsPct(it.probability_pct)}</span>
-                  <span className="mono">{it.ending_score.toFixed(1)}</span>
-                  <span className="mono" title={it.financial_impact ? it.financial_impact.headline_label : undefined}>{sales(it)}{it.financial_impact ? <span style={{display: "block", fontSize: 9.5, color: "var(--ink-3)", fontFamily: "inherit"}}>{it.financial_impact.channel_label}</span> : null}</span>
+                <button key={it.name} type="button" aria-expanded={isOpen} className={"gs-watch-row" + (it.name === cur.name ? " on" : "")} onClick={() => pick(it.name)}>
+                  <span className="gs-watch-name">{it.name === data.name && <span className="gs-watch-lead" title="The event this company's own evidence points to most strongly">Strongest evidence</span>}{it.name}</span>
+                  <span className={"mono" + (sortId === "chance" ? " gs-key" : "")}>{gsPct(it.probability_pct)}
+                    {exp != null ? <span className={"gs-sub" + (sortId === "expected" ? " gs-key" : "")}>≈ {window.fmtMoneyM(exp)} expected</span> : null}</span>
+                  <span className={"mono" + (sortId === "loss" ? " gs-key" : "")} title={it.financial_impact ? it.financial_impact.headline_label : undefined}>{sales(it)}{it.financial_impact ? <span className="gs-sub">{it.financial_impact.channel_label}</span> : null}</span>
+                  <span className="mono"><span className={"gs-score " + it.ending_rag}>{it.ending_score.toFixed(1)}</span><span className="gs-sub">{ragWord[it.ending_rag]}</span></span>
+                  <span className={sortId === "speed" ? "gs-key" : ""}><GsSpeedCell d={it}/></span>
                   <GsRegisterChip st={st}/>
                   <span className="gs-watch-more">{isOpen ? "Hide details ▴" : "View details ▾"}</span>
                 </button>
@@ -696,48 +762,6 @@ function GreySwanWatchlist({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
         </div>
       )}
       {(open || items.length === 1) && <GreySwanCard key={cur.name} data={cur} ticker={cur === data ? ticker : undefined} risks={risks} onAddRisk={onAddRisk} onOpenGate1={onOpenGate1}/>}
-    </div>
-  );
-}
-
-
-// Channel-aware financial impact for one Grey Swan event: what it does to profit, cash, cover and equity.
-function GsFinancialPanel({ fi }) {
-  const money = v => v == null ? "–" : (v < 0 ? "-" : "") + window.fmtMoneyM(Math.abs(Math.round(v)));
-  const cell = (m, v) => v == null ? "–" : m.unit === "months" ? `${v.toFixed(0)} mo` : money(v);
-  const flagInk = { R: "var(--red-ink)", A: "var(--amber-ink)" };
-  return (
-    <div className="scen-section" style={{marginTop: 12, width: "100%"}}>
-      <div className="lbl">What this does to the company · {fi.channel_label}</div>
-      <table style={{width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6}}>
-        <thead>
-          <tr style={{color: "var(--ink-3)", textAlign: "right"}}>
-            <th style={{textAlign: "left", fontWeight: 500}}>Measure</th><th style={{fontWeight: 500}}>Mild</th><th style={{fontWeight: 500}}>Central</th><th style={{fontWeight: 500}}>Severe</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fi.metrics.map(m => (
-            <tr key={m.key} style={{borderTop: "1px solid var(--line, #e5e5e5)"}}>
-              <td style={{padding: "3px 0"}}>{m.label}</td>
-              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.mild)}</td>
-              <td className="mono" style={{textAlign: "right", fontWeight: 600}}>{cell(m, m.central)}</td>
-              <td className="mono" style={{textAlign: "right"}}>{cell(m, m.severe)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {fi.flags.length > 0 && (
-        <ul style={{margin: "8px 0 0", paddingLeft: 16, fontSize: 11.5}}>
-          {fi.flags.map((f, i) => <li key={i} style={{color: flagInk[f.level] || "var(--ink-2)"}}>{f.text}</li>)}
-        </ul>
-      )}
-      <div style={{fontSize: 10.5, color: "var(--ink-3)", marginTop: 8, lineHeight: 1.5}}>
-        <div>{fi.recovery_note}.</div>
-        <div>{fi.secondary_effects}</div>
-        {fi.basis.map((b, i) => <div key={i}>{b}.</div>)}
-        <div>{fi.range_note}</div>
-        <div>Not in the data: {fi.data_gaps.join(" ")}</div>
-      </div>
     </div>
   );
 }
@@ -779,7 +803,7 @@ function GreySwanCard({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
                 {data.ending_rag === 'R' ? 'HIGH' : data.ending_rag === 'A' ? 'MEDIUM' : 'LOW'}
               </span></div>
               <div className="gs-arc-val mono" style={{color: ragInk[data.ending_rag]}}>{data.ending_score.toFixed(1)}</div>
-              <div className="gs-arc-lab">In 90 days · projected</div>
+              <div className="gs-arc-lab">{data.speed ? (data.speed.plateau_day ? `Peak by day ${data.speed.plateau_day} · projected` : "Day 90, still rising · projected") : "In 90 days · projected"}</div>
             </div>
           </div>
           {(data.peak_impact_m > 0 || data.revenue_impact_pct != null) && (
@@ -797,6 +821,18 @@ function GreySwanCard({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
                     : data.peak_impact_m > 0
                     ? `about ${Math.abs(data.revenue_impact_pct)}% of a year's sales`
                     : "of a year's sales · no $ figure on file"}
+                </div>
+              </div>
+            </div>
+          )}
+          {data.speed && (
+            <div className="gs-risk">
+              <div className="gs-risk-cell">
+                <div className="gs-cell-top">Speed</div>
+                <div className="gs-arc-val mono"><span className={"gs-speed-" + data.speed.band}>{GS_SPEED_ARROWS[data.speed.band]} {GS_SPEED_WORD[data.speed.band]}</span></div>
+                <div className="gs-arc-lab">
+                  up to {data.speed.rise_30d} points in 30 days{data.speed.days_to_red != null ? `; red by day ${data.speed.days_to_red}` : ""}
+                  {data.speed.plateau_day ? `; the loss stops growing on day ${data.speed.plateau_day}` : "; still growing on day 90"}
                 </div>
               </div>
             </div>
@@ -822,7 +858,7 @@ function GreySwanCard({ data, ticker, risks, onAddRisk, onOpenGate1 }) {
 
       {/* Two charts, drawn at their natural proportions (no stretching) */}
       <div className="gs-charts">
-        <GsScoreChart ts={ts} ragColor={ragColor} ragInk={ragInk}/>
+        <GsScoreChart ts={ts} curve={data.curve} speed={data.speed} ragColor={ragColor} ragInk={ragInk}/>
         <GsExposureChart ts={ts} ragColor={ragColor}/>
       </div>
 

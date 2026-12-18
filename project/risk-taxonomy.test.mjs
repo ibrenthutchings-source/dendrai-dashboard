@@ -196,7 +196,18 @@ console.log("peer-evidence tests passed");
   assert.ok(-slow.revenue_impact_pct > -calm.revenue_impact_pct, 'a weaker company in a weaker economy gets the larger hit');
   assert.ok(slow.ending_score >= calm.ending_score && slow.timeline[3].likelihood >= calm.timeline[3].likelihood);
   assert.ok(-slow.revenue_impact_pct > 18, 'always larger than the Bear case');
-  assert.ok(slow.timeline[1].score >= 9 && slow.timeline[2].score > slow.timeline[1].score && slow.timeline[3].score > slow.timeline[2].score, 'arc rises');
+  assert.ok(slow.timeline[1].score >= slow.timeline[0].score && slow.timeline[2].score >= slow.timeline[1].score && slow.timeline[3].score >= slow.timeline[2].score, 'arc never falls');
+  assert.equal(slow.timeline[3].rag, 'R', 'every scenario ends red at the peak');
+  // Speed: each event has its own curve. A recession builds slowly and is still rising at day 90; a restatement notice
+  // does its damage within weeks and then plateaus. The same company, different speeds.
+  assert.equal(slow.speed.still_rising, true); assert.equal(slow.speed.plateau_day, null);
+  assert.ok(slow.speed.rise_30d > 0 && slow.curve.length === 19 && slow.curve[0].score === 4.5 && slow.curve[18].score === slow.ending_score, 'curve runs day 0 to 90');
+  const rest = R.buildGreySwan(R.scoreTaxonomy([{ 'TX-AUD': [ev(2)], 'TX-FRQ': [ev(2)] }]).risks, { rev: 5e9, mscore: -1.0 }, 'TST', 'Generic', null, { eventName: 'Restatement and auditor resignation destroy trust in our reports' });
+  assert.equal(rest.speed.plateau_day, 25); assert.equal(rest.speed.band, 'fast');
+  assert.ok(rest.speed.rise_30d > slow.speed.rise_30d, 'a restatement climbs faster than a recession');
+  assert.ok(rest.speed.days_to_red < slow.speed.days_to_red, 'and turns red sooner');
+  assert.equal(rest.timeline[3].score, rest.timeline[2].score, 'a plateaued event does not keep rising');
+  assert.ok(rest.timeline[1].impact_$m >= rest.timeline[3].impact_$m * 0.99, 'a fast event has all its loss by day 30');
   // Probabilities: Bear/Base/Bull add to 100 and rise with stress; the Grey Swan has a low 12-month chance
   const sc = (maps) => R.refreshForRisks({ ratios: { rev: 5e9 } }, R.scoreTaxonomy([maps]).risks, 'T', 'Generic').scenarios;
   const calmS = sc({ 'TX-PRF': [ev(0.2)] }), hotS = sc({ 'TX-REG': [ev(2.5)], 'TX-TRD': [ev(2.5)], 'TX-CYB': [ev(2.5)] });

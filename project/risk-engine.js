@@ -1036,6 +1036,67 @@ window.RISK_ENGINE = (function () {
     };
   }
 
+  // ── Grey Swan speed profiles ─────────────────────────────────
+  // How fast the loss arrives differs a lot by event: a ransomware outage or a restatement notice does most of
+  // its damage in days, a recession or a rate regime builds over months. Each event carries
+  //   p30 / p60 - share of its 90-day loss already in at day 30 / day 60 (used only while still rising)
+  //   plat      - the day the loss stops growing (90 = still rising when the 90 days end)
+  //   src       - 'backtest' where grey_swan_speed_backtest.py measured the timing from dated SEC events, otherwise
+  //               'judgement'. Backtest timing is the share price's running loss, a proxy for the company's own loss.
+  const GS_SPEED = [
+    ['Taiwan conflict',        0.25, 0.75, 90, 'judgement'],
+    ['Sweeping US',            0.50, 0.90, 75, 'judgement'],
+    ['Big customers pause',    0.30, 0.70, 90, 'judgement'],
+    ['Electric-vehicle',       0.15, 0.45, 90, 'judgement'],
+    ['Tariffs or a parts',     0.35, 0.80, 75, 'judgement'],
+    ['Major cloud outage',     0.80, 1.00, 45, 'judgement'],
+    ['A privacy ruling',       0.60, 0.95, 50, 'judgement'],
+    ['Credit losses spread',   0.40, 0.85, 75, 'judgement'],
+    ['FDA rejection',          0.95, 1.00, 10, 'judgement'],
+    ['New drug-pricing',       0.20, 0.55, 90, 'judgement'],
+    ['Oil and gas prices',     0.30, 0.65, 90, 'judgement'],
+    ['Shoppers cut',           0.25, 0.60, 90, 'judgement'],
+    ['Factory orders',         0.25, 0.60, 90, 'judgement'],
+    ['A wildfire',             0.85, 1.00, 30, 'judgement'],
+    ['Regulator action forces',0.55, 0.90, 70, 'judgement'],
+    ['Ransomware',             0.80, 1.00, 35, 'judgement'],
+    ['Funding-market freeze',  0.70, 1.00, 45, 'judgement'],
+    ['Restatement and auditor',0.90, 1.00, 25, 'judgement'],
+    ['A recession',            0.15, 0.40, 90, 'judgement'],
+    ['Interest rates stay',    0.15, 0.40, 90, 'judgement'],
+    ['New sanctions',          0.50, 0.85, 75, 'judgement'],
+    ['A key customer',         0.50, 0.90, 60, 'judgement'],
+    ['A large lawsuit',        0.60, 0.95, 60, 'judgement'],
+    ['Antitrust action',       0.30, 0.70, 90, 'judgement'],
+    ['A new technology',       0.15, 0.40, 90, 'judgement'],
+    ['Fraud allegations',      0.85, 1.00, 30, 'judgement'],
+    ['Sudden loss of the CEO', 0.90, 1.00, 15, 'judgement'],
+    ['A severe storm',         0.60, 0.95, 50, 'judgement'],
+    ['China retaliates',       0.40, 0.80, 80, 'judgement'],
+    ['Depositors or funders',  0.85, 1.00, 20, 'judgement'],
+    ['New climate rules',      0.10, 0.35, 90, 'judgement'],
+  ];
+  const GS_SPEED_DEFAULT = { p30: 0.29, p60: 0.63, plat: 90, src: 'judgement' };
+  const gsSpeedOf = name => {
+    const h = GS_SPEED.find(r => (name || '').startsWith(r[0]));
+    return h ? { p30: h[1], p60: h[2], plat: h[3], src: h[4] } : GS_SPEED_DEFAULT;
+  };
+  // Share of the 90-day loss in by day d: straight lines through the knots, flat once the plateau day is reached.
+  function gsFrac(sp, d) {
+    const knots = [[0, 0]];
+    if (30 < sp.plat) knots.push([30, sp.p30]);
+    if (60 < sp.plat) knots.push([60, sp.p60]);
+    knots.push([Math.min(90, sp.plat), 1]);
+    if (d >= knots[knots.length - 1][0]) return 1;
+    for (let i = 1; i < knots.length; i++) {
+      if (d <= knots[i][0]) {
+        const [x0, y0] = knots[i - 1], [x1, y1] = knots[i];
+        return y0 + (y1 - y0) * (d - x0) / (x1 - x0);
+      }
+    }
+    return 1;
+  }
+
   function buildGreySwan(risks, ratios, ticker, industry, ctx, opts) {
     opts = opts || {};
     // The tail event is chosen, and sized, from everything the loop knows about THIS company:
@@ -1144,19 +1205,21 @@ window.RISK_ENGINE = (function () {
       const filedC = gsFiled(risks).customerPct;
       if (filedC != null) { sevFrac = Math.min(0.55, Math.max(0.03, filedC / 100)); sevWhy.push(`Set to the largest customer's share of revenue in the company's own filing (${filedC}%)`); }
     }
-    const p90 = Math.round(sevFrac * 100), p30 = Math.round(sevFrac * 29), p60 = Math.round(sevFrac * 63);
+    const spd = gsSpeedOf(event.name);
+    const f30 = gsFrac(spd, 30), f60 = gsFrac(spd, 60);
+    const p90 = Math.round(sevFrac * 100), p30 = Math.round(sevFrac * 100 * f30), p60 = Math.round(sevFrac * 100 * f60);
 
     // Dollar estimate only with a real revenue figure (never a placeholder company size)
     const annRevM = Number.isFinite(ratios.rev) && ratios.rev > 0 ? ratios.rev / 1e6 : null;
     const haveRev = annRevM != null;
     const fmtM    = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}B` : `$${Math.round(v)}M`;
-    let imp30   = haveRev ? Math.round(annRevM * sevFrac * 0.29) : 0;
-    let imp60   = haveRev ? Math.round(annRevM * sevFrac * 0.63) : 0;
+    let imp30   = haveRev ? Math.round(annRevM * sevFrac * f30) : 0;
+    let imp60   = haveRev ? Math.round(annRevM * sevFrac * f60) : 0;
     let imp90   = haveRev ? Math.round(annRevM * sevFrac) : 0;
     const bearImp = haveRev ? Math.round(annRevM * 0.18) : 0;
     const fin = buildGsFinancials(event.name, sevFrac, ratios, risks);
     const finOther = fin && fin.channel !== 'demand';   // demand keeps the original revenue wording
-    if (finOther) { imp30 = Math.round(fin.headline_m * 0.29); imp60 = Math.round(fin.headline_m * 0.63); imp90 = fin.headline_m; }
+    if (finOther) { imp30 = Math.round(fin.headline_m * f30); imp60 = Math.round(fin.headline_m * f60); imp90 = fin.headline_m; }
     const loss = (amt, pct) => finOther ? `about ${fmtM(amt)} ${fin.noun}` : (haveRev ? `about ${fmtM(amt)} of revenue (roughly ${pct}% of a year)` : `roughly ${pct}% of a year's revenue`);
     const overBear = p90 - 18;
 
@@ -1165,8 +1228,16 @@ window.RISK_ENGINE = (function () {
     const ragAt  = s => s >= 15 ? 'R' : s >= 9 ? 'A' : 'G';
     const gsStart = 4.5;
     const gsEnd   = +(15.5 + pressure * 4.5).toFixed(1);
-    const gs30    = +Math.max(9.2, gsStart + (gsEnd - gsStart) * 0.45).toFixed(1);
-    const gs60    = +Math.max(gs30 + 2, gsStart + (gsEnd - gsStart) * 0.75).toFixed(1);
+    const scoreAt = d => gsStart + (gsEnd - gsStart) * gsFrac(spd, d);
+    const gs30    = +scoreAt(30).toFixed(1);
+    const gs60    = +scoreAt(60).toFixed(1);
+    // Speed: the steepest 30-day climb in the score, the day the loss stops growing, and the day the score turns red.
+    let rise30 = 0; for (let d = 0; d <= 60; d++) rise30 = Math.max(rise30, scoreAt(d + 30) - scoreAt(d));
+    let daysToRed = null; for (let d = 0; d <= 90; d++) if (scoreAt(d) >= 15) { daysToRed = d; break; }
+    const plateauDay = spd.plat >= 90 ? null : spd.plat;
+    const speed = { rise_30d: +rise30.toFixed(1), band: rise30 >= 8 ? 'fast' : rise30 >= 5 ? 'steady' : 'slow',
+                    plateau_day: plateauDay, days_to_red: daysToRed, still_rising: plateauDay == null, source: spd.src };
+    const curve = []; for (let d = 0; d <= 90; d += 5) curve.push({ d, score: +scoreAt(d).toFixed(1), loss_m: Math.round(imp90 * gsFrac(spd, d)) });
     // Headline: chance the event happens in the next 12 months (a tail event, so low, and higher the
     // more the evidence, news and company numbers point at it). Stage chances: given it starts, how
     // likely it is to escalate this far.
@@ -1188,6 +1259,7 @@ window.RISK_ENGINE = (function () {
       starting_rag: 'G', starting_score: gsStart,
       ending_rag: 'R', ending_score: gsEnd,
       peak_impact_m: imp90,
+      speed, curve,
       revenue_impact_pct: finOther ? (fin.revenue_loss_pct ? -fin.revenue_loss_pct : 0) : -p90,
       financial_impact: fin,
       precedent: gsPrecedentFor(event.name),
@@ -1238,15 +1310,15 @@ window.RISK_ENGINE = (function () {
           impact:`${short(event.name)} — an outside event that is not yet in the risk register`,
           signals:[`Score ${gsStart} of 25`,'Not covered by any current scenario',`${short(anchor.name)} moving ${anchorVelStr}`],
           action:'Name an owner for this scenario and start watching for outside warning signs' },
-        { t:'T+30', label:'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:lik[1], impact_$m:imp30,
+        { t:'T+30', label: f30 >= 0.95 ? 'Peak reached' : 'First warning sign', score:gs30,    rag:ragAt(gs30),   likelihood:lik[1], impact_$m:imp30,
           impact:`The first warning sign is confirmed; ${loss(imp30, p30)} is at risk and an early-warning indicator is at 80% of its alert level`,
           signals:[`Score ${gs30} of 25`,'First warning sign seen','Early-warning alert raised'],
           action:'Hold an urgent review, tell the audit committee and speed up the fix-it plan' },
-        { t:'T+60', label:'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:lik[2], impact_$m:imp60,
+        { t:'T+60', label: f60 >= 0.99 && spd.plat <= 60 ? 'Plateau: loss no longer growing' : 'Spreading',  score:gs60,    rag:ragAt(gs60),   likelihood:lik[2], impact_$m:imp60,
           impact:`${short(partner.name)} is hit too; ${finOther ? loss(imp60, p60) : haveRev ? 'about ' + fmtM(imp60) + ` (roughly ${p60}% of a year)` : `roughly ${p60}% of a year's revenue`} is at risk and two risks are now going wrong together`,
           signals:[`Score ${gs60} of 25`,'Two risks active together','Revenue outlook under review'],
           action:'Bring in an outside specialist, brief the Board and start the crisis plan' },
-        { t:'T+90', label:'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:lik[3], impact_$m:imp90,
+        { t:'T+90', label: spd.plat < 90 ? 'Plateau: company-wide crisis in recovery' : 'Company-wide crisis', score:gsEnd,   rag:ragAt(gsEnd),  likelihood:lik[3], impact_$m:imp90,
           impact:`The risk has fully played out: ${finOther ? loss(imp90, p90) : haveRev ? 'about ' + fmtM(imp90) + ` of revenue (${p90}% of a year)` : `${p90}% of a year's revenue`} is at risk${finOther ? ` (${fin.channel_label.toLowerCase()}; see the financial impact table for profit, cash and equity)` : `, ${haveRev ? 'roughly ' + fmtM(imp90 - bearImp) + ' more' : `about ${overBear} percentage points more`} than the Bear scenario`}`,
           signals:[`Score ${gsEnd} of 25`,'Material finding','Crisis plan running'],
           action:'Put a formal recovery plan in place, update investors and work with regulators' },
